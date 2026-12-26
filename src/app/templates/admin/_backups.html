@@ -1,0 +1,39 @@
+{# Backup section, shared by all admin panels. Set backup_module to "pt", "tdw" or "sms" before including it. #}
+{% set all_backups = list_backups() %}
+{% set backup_message = pop_backup_message() %}
+<link rel="stylesheet" href="{{ url_for('static', filename='admin/backups.css') }}">
+
+<section id="backups" data-url="/admin/backups/{{ backup_module }}">
+    <div class="backup-head">
+        <h2>Backups</h2>
+        <form action="/admin/backups/{{ backup_module }}/create" method="post">
+            <button type="submit">Back up now</button>
+        </form>
+    </div>
+
+    {% if backup_message %}
+    <p class="backup-message {{ 'ok' if backup_message.ok else 'failed' }}" role="status">{{ backup_message.text }}</p>
+    {% endif %}
+
+    <p class="backup-info">
+        Last backup: {{ all_backups[0].time.strftime("%d.%m.%Y %H:%M:%S") if all_backups else "none" }}<br>
+        Scheduled backups: {{ "running (a module is active)" if any_module_active() else "paused (no module is active)" }}
+    </p>
+
+    {% for backup in all_backups %}
+    <div class="backup-row{{ ' backup-older' if loop.index > 20 }}"{{ ' hidden' if loop.index > 20 }} data-file="{{ backup.name }}" data-time="{{ backup.time.strftime('%d.%m.%Y %H:%M:%S') }}">
+        <span class="backup-time">{{ backup.time.strftime("%d.%m.%Y %H:%M:%S") }}</span>
+        <span class="backup-size">{{ "%.2f"|format(backup.size / 1000000) }} MB</span>
+        <button type="button" data-action="compare">Compare</button>
+        <button type="button" data-action="restore">Restore</button>
+        <a href="/admin/backups/download/{{ backup.name }}">Download</a>
+        <div class="backup-result" aria-live="polite" hidden></div>
+    </div>
+    {% else %}
+    <p class="backup-info">No backups yet.</p>
+    {% endfor %}
+    {% if all_backups|length > 20 %}
+    <button type="button" data-action="older">Show older backups ({{ all_backups|length - 20 }})</button>
+    {% endif %}
+</section>
+<script src="{{ url_for('static', filename='admin/backups.js') }}" defer></script>
