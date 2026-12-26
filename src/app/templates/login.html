@@ -11,6 +11,9 @@ Login
 </head>
 
 <form method="post" class="login-container">
+    {% for message in get_flashed_messages() %}
+        <div class="error-message">{{ message }}</div>
+    {% endfor %}
     {% if tdw_module_status != "inactive" or sms_module_status != "inactive" %}
     <h1>Willkommen zurück!</h1>
     {% if error %}

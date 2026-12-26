@@ -1,14 +1,33 @@
 # Module Import
-from flask import Flask, render_template, request, redirect, url_for, Blueprint, session
+from flask import Flask, render_template, request, redirect, url_for, Blueprint, session, flash
 import sqlalchemy
 from sqlalchemy import text
-from .models import Student, Presentation, Selection
+from .models import Student, Presentation, Selection, BlockedPresentation
+from .module_status import is_module_active
 
 # Importing DB for sqlalchemy
 from . import db
 
 # Blueprint
 tdw = Blueprint("tdw", __name__)
+
+# The page has the same limit in templates/tdw/tdw_selection.html
+MAX_CHOICES = 7
+
+
+def visible_presentations(student_id, grade):
+    """The presentations a student may choose: for their grade and not blocked for them."""
+    blocked = set(
+        db.session.scalars(
+            db.select(BlockedPresentation.presentation_id).filter_by(student_id=student_id)
+        )
+    )
+    return [
+        presentation
+        for presentation in db.session.scalars(db.select(Presentation))
+        if str(grade) in presentation.grades and presentation.id not in blocked
+    ]
+
 
 # ---------------------------------------------------------------
 # TDW Routes
@@ -54,24 +73,14 @@ def selection():
             presentations_dict = dict()
             presentations_list = list()
 
-            db_presentations = db.session.execute(db.select(Presentation)).all()
-            blocked_presentations = db.session.execute(
-                text(
-                    f"SELECT presentation_id FROM blocked_presentations WHERE student_id = {student_id}"
-                )
-            ).all()
-
-            for presentation in db_presentations:
-                if str(grade) in presentation[0].grades and presentation[0].id not in [x[0] for x in blocked_presentations]:
-                    presentations_list.append(str(presentation[0].title))
-                    presentations_list.append(str(presentation[0].presenter))
-                    presentations_list.append(str(presentation[0].abstract))
-                    # Ik it is kinda goofy but it works, so you need to customize the string yk
-                    presentation_id = str(presentation[0]).split()[1][0:-1]
-                    # Here it enters the presentation (list) into the dictionary
-                    presentations_dict[presentation_id] = presentations_list
-                    # Now it clears up the list for the next presentation
-                    presentations_list = list()
+            for presentation in visible_presentations(student_id, grade):
+                presentations_list.append(str(presentation.title))
+                presentations_list.append(str(presentation.presenter))
+                presentations_list.append(str(presentation.abstract))
+                # Here it enters the presentation (list) into the dictionary
+                presentations_dict[str(presentation.id)] = presentations_list
+                # Now it clears up the list for the next presentation
+                presentations_list = list()
 
             # Get the ALREADY chosen presentations
             chosen_presentations = list()
@@ -106,11 +115,24 @@ def selection():
 @tdw.route("/submit_selection", methods=["POST"])
 def submit_selection():
     if request.method == "POST":
-        # first thing it needs to work is the student_id and the chosen presentations by the students
-        student_id = int(session["tdw_student_id"])
-        # It gets the chosen presentations from the form in the html template.
-        # Only whole numbers are accepted, because anyone can send a manipulated form.
-        chosen = {int(p) for p in request.form.getlist("options") if p.isdecimal()}
+        # Check if the user is logged in and has a valid session
+        student = db.session.get(Student, session.get("tdw_student_id") or 0)
+        if student is None:
+            return redirect("/login")
+        student_id = student.id
+
+        if not is_module_active("TdW"):
+            flash("Die Auswahl ist geschlossen. Ihre Änderungen wurden nicht gespeichert.", "error")
+            return redirect("/login")
+
+        # The page only offers allowed presentations, but anyone can send a manipulated
+        # form. So check the same rules here and change nothing if one is broken.
+        options = set(request.form.getlist("options"))
+        allowed = {str(p.id) for p in visible_presentations(student_id, student.grade)}
+        if not options <= allowed or len(options) > MAX_CHOICES:
+            flash("Ihre Auswahl war ungültig und wurde nicht gespeichert. Bitte melden Sie sich an und wählen Sie erneut.", "error")
+            return redirect("/login")
+        chosen = {int(option) for option in options}
 
         already_saved = set(
             db.session.scalars(

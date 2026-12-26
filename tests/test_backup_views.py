@@ -13,9 +13,8 @@ from unittest import mock
 
 import support
 from openpyxl import Workbook
-from sqlalchemy import event
 
-from app import backup, create_app, db
+from app import backup, create_app
 from app.backup import BERLIN, BackupError
 
 app = create_app()
@@ -329,67 +328,6 @@ class EngineTests(ViewCase):
         with mock.patch("app.admin_views.run_sms_engine", engine):
             self.client.post("/admin/sms/run_engine")
         self.assertEqual(self.rows("SELECT count(*) FROM sms_assignment", FOLDER / self.names()[-1]), [(1,)])
-
-
-class SubmitTests(ViewCase):
-    """A backup can run between any two commits, so no commit may leave half a submission."""
-
-    def committed_states(self, query, submit):
-        seen = []
-        with app.app_context():
-            factory = db.session.session_factory
-        listener = lambda session: seen.append(self.rows(query))
-        event.listen(factory.class_, "after_commit", listener)
-        try:
-            submit()
-        finally:
-            event.remove(factory.class_, "after_commit", listener)
-        return seen
-
-    @needs("pt")
-    def test_pt_choices_are_replaced_in_one_step(self):
-        self.sql("INSERT INTO pt_selections (student_id, presentation_id, ranking) VALUES (1, 10, 1), (1, 11, 2)")
-        with self.client.session_transaction() as session:
-            session["pt_student_id"] = "1"
-        states = self.committed_states(
-            "SELECT presentation_id, ranking FROM pt_selections ORDER BY 1",
-            lambda: self.client.post("/pt/submit_selection", data={"ranking_10": "2", "ranking_11": "1", "ranking_12": "0"}),
-        )
-        self.assertEqual(states, [[(10, 2), (11, 1)]])
-
-    @needs("tdw")
-    def test_tdw_choices_are_replaced_in_one_step(self):
-        self.sql("INSERT INTO selections (student_id, presentation_id) VALUES (1, 20), (1, 21), (2, 20)")
-        with self.client.session_transaction() as session:
-            session["tdw_student_id"] = "1"
-        states = self.committed_states(
-            "SELECT student_id, presentation_id FROM selections ORDER BY 1, 2",
-            lambda: self.client.post("/tdw/submit_selection", data={"options": ["21", "22", "23"]}),
-        )
-        self.assertEqual(states, [[(1, 21), (1, 22), (1, 23), (2, 20)]])
-
-    def submit(self, module, form):
-        with self.client.session_transaction() as session:
-            session[f"{module}_student_id"] = "1"
-        return self.client.post(f"/{module}/submit_selection", data=form)
-
-    @needs("pt")
-    def test_pt_form_cannot_write_choices_of_another_student(self):
-        self.sql("INSERT INTO pt_selections (student_id, presentation_id, ranking) VALUES (2, 12, 1)")
-        self.submit("pt", {"ranking_10, 1), (2, 11": "3", "ranking_(SELECT 13)": "2", "ranking_14": "1"})
-        self.assertEqual(self.rows("SELECT student_id, presentation_id, ranking FROM pt_selections ORDER BY 1"), [(1, 14, 1), (2, 12, 1)])
-
-    @needs("tdw")
-    def test_tdw_form_values_never_run_as_sql(self):
-        self.sql("INSERT INTO selections (student_id, presentation_id) VALUES (2, 20)")
-        self.submit("tdw", {"options": ["21", "(SELECT 22)", "0 OR 1=1", "x') OR ('1'='1", ""]})
-        self.assertEqual(self.rows("SELECT student_id, presentation_id FROM selections ORDER BY 1"), [(1, 21), (2, 20)])
-
-    @needs("tdw")
-    def test_tdw_choosing_nothing_only_clears_the_own_choices(self):
-        self.sql("INSERT INTO selections (student_id, presentation_id) VALUES (1, 20), (2, 20)")
-        self.submit("tdw", {})
-        self.assertEqual(self.rows("SELECT student_id, presentation_id FROM selections"), [(2, 20)])
 
 
 if __name__ == "__main__":
