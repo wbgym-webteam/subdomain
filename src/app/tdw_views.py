@@ -3,7 +3,7 @@
 from flask import Flask, render_template, request, redirect, url_for, Blueprint, session
 import sqlalchemy
 from sqlalchemy import text
-from .models import Student, Presentation
+from .models import Student, Presentation, Selection
 
 # Importing DB for sqlalchemy
 from . import db
@@ -111,46 +111,28 @@ def submit_selection():
         student_id = session.get("tdw_student_id")
         if student_id is None:
             return redirect("/login")
-        student_id = str(student_id)
-        # it gets the chosen presentations from the form in the html template.
-        chosen_presentations = request.form.getlist("options")
+        student_id = int(student_id)
+        # It gets the chosen presentations from the form in the html template.
+        # Only whole numbers are accepted, because anyone can send a manipulated form.
+        chosen = {int(p) for p in request.form.getlist("options") if p.isdecimal()}
 
-        # Insert new Presentation Selections
-        for presentation_id in chosen_presentations:
-            query_result = db.session.execute(
-                text(
-                    f"SELECT * FROM selections WHERE student_id = {student_id} AND presentation_id = {presentation_id}"
-                )
-            ).one_or_none()
-            if query_result is None:
-                db.session.execute(
-                    text(
-                        f"INSERT INTO selections (student_id, presentation_id) VALUES ({student_id}, {presentation_id})"
-                    )
-                )
-            else:
-                pass
-
-        chosen_presentations_str = (
-            str(chosen_presentations)
-            .replace("[", "(")
-            .replace("]", ")")
-            .replace('"', "")
+        already_saved = set(
+            db.session.scalars(
+                db.select(Selection.presentation_id).filter_by(student_id=student_id)
+            )
         )
 
-        query_result = db.session.execute(
-            text(
-                f"SELECT presentation_id FROM selections WHERE student_id = {student_id} AND presentation_id NOT IN {chosen_presentations_str}"
-            )
-        ).all()
+        # Insert new Presentation Selections
+        for presentation_id in sorted(chosen - already_saved):
+            db.session.add(Selection(student_id=student_id, presentation_id=presentation_id))
 
-        if query_result is not None:
-            for result in query_result:
-                db.session.execute(
-                    text(
-                        f"DELETE FROM selections WHERE student_id = {student_id} AND presentation_id = {str(result[0])}"
-                    )
-                )
+        # Remove the ones that are not chosen anymore
+        db.session.execute(
+            db.delete(Selection).where(
+                Selection.student_id == student_id,
+                Selection.presentation_id.not_in(chosen),
+            )
+        )
 
         # One commit for everything, so a backup can never catch half a selection
         db.session.commit()

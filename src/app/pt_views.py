@@ -160,7 +160,8 @@ def submit_selection():
         # Clear existing selections for this student. This is only committed together
         # with the new ones, so a backup can never catch a student without choices.
         db.session.execute(
-            text(f"DELETE FROM pt_selections WHERE student_id = {student_id}")
+            text("DELETE FROM pt_selections WHERE student_id = :student_id"),
+            {"student_id": student_id},
         )
         
         # Process rankings for each column
@@ -168,17 +169,24 @@ def submit_selection():
         
         for key, ranking in form_data.items():
             if key.startswith('ranking_'):
-                presentation_id = key.replace('ranking_', '')
                 try:
+                    # Only whole numbers are accepted, because anyone can send a manipulated form
+                    presentation_id = int(key.replace('ranking_', ''))
                     ranking_value = int(ranking)
                     if ranking_value > 0:  # Only save if ranked (not 0)
                         db.session.execute(
                             text(
-                                f"INSERT INTO pt_selections (student_id, presentation_id, ranking) VALUES ({student_id}, {presentation_id}, {ranking_value})"
-                            )
+                                "INSERT INTO pt_selections (student_id, presentation_id, ranking) "
+                                "VALUES (:student_id, :presentation_id, :ranking)"
+                            ),
+                            {
+                                "student_id": student_id,
+                                "presentation_id": presentation_id,
+                                "ranking": ranking_value,
+                            },
                         )
                 except ValueError:
-                    continue  # Skip invalid rankings
+                    continue  # Skip invalid courses and rankings
         
         db.session.commit()
         flash("Ihre Auswahl wurde erfolgreich gespeichert!", "success")
