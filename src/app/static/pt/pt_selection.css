@@ -146,6 +146,14 @@ html { min-height: 100%; background: linear-gradient(to bottom right, var(--bran
   box-shadow: 0 2px 8px rgba(21, 87, 36, 0.15);
 }
 
+/* Errors stay visible, they must not be missed */
+.flash-error {
+  background: #f8d7da;
+  color: #721c24;
+  border: 1px solid #f5c6cb;
+  animation: flash-slide-in 0.4s ease-out;
+}
+
 .flash-icon {
   font-size: 1.2rem;
   font-weight: bold;
