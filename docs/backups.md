@@ -76,7 +76,7 @@ sudo systemctl enable --now {service_name}-backup.timer
 systemctl list-timers {service_name}-backup.timer       # shows when it runs next
 ```
 
-**After every deployment**, check in the admin panels which modules are active: `src/app/data/module_status.json` is tracked by Git, so a `git pull` can change it. If all modules are inactive there, no scheduled backups are made.
+Which modules are active is stored in `src/app/data/module_status.json`. The app creates this file with all modules inactive. It is not in Git, so a deployment does not change it. On a new server, activate the modules in the admin panels, otherwise no scheduled backups are made.
 
 ## For developers
 

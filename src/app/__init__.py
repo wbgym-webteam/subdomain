@@ -41,6 +41,7 @@ def create_app():
         from .tdw_views import tdw
         from .sms_views import sms  # Add this import
         from .backup_views import backups
+        from .module_status import ensure_module_status
 
         app.register_blueprint(views, url_prefix="/")
         app.register_blueprint(auth, url_prefix="/")
@@ -51,5 +52,6 @@ def create_app():
 
         # db.drop_all()
         db.create_all()
+        ensure_module_status()
 
         return app
