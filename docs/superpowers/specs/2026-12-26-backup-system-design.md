@@ -1,6 +1,6 @@
 # Backup system for PT, TdW and SmS: design
 
-Status: waiting for approval. Items marked _(proposal)_ were suggested by Claude and not explicitly decided by the team.
+Status: approved and implemented on 2026-12-26. Items marked _(proposal)_ were suggested by Claude and not explicitly decided by the team.
 
 ## Why
 
