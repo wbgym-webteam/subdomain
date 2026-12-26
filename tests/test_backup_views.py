@@ -368,6 +368,29 @@ class SubmitTests(ViewCase):
         )
         self.assertEqual(states, [[(1, 21), (1, 22), (1, 23), (2, 20)]])
 
+    def submit(self, module, form):
+        with self.client.session_transaction() as session:
+            session[f"{module}_student_id"] = "1"
+        return self.client.post(f"/{module}/submit_selection", data=form)
+
+    @needs("pt")
+    def test_pt_form_cannot_write_choices_of_another_student(self):
+        self.sql("INSERT INTO pt_selections (student_id, presentation_id, ranking) VALUES (2, 12, 1)")
+        self.submit("pt", {"ranking_10, 1), (2, 11": "3", "ranking_(SELECT 13)": "2", "ranking_14": "1"})
+        self.assertEqual(self.rows("SELECT student_id, presentation_id, ranking FROM pt_selections ORDER BY 1"), [(1, 14, 1), (2, 12, 1)])
+
+    @needs("tdw")
+    def test_tdw_form_values_never_run_as_sql(self):
+        self.sql("INSERT INTO selections (student_id, presentation_id) VALUES (2, 20)")
+        self.submit("tdw", {"options": ["21", "(SELECT 22)", "0 OR 1=1", "x') OR ('1'='1", ""]})
+        self.assertEqual(self.rows("SELECT student_id, presentation_id FROM selections ORDER BY 1"), [(1, 21), (2, 20)])
+
+    @needs("tdw")
+    def test_tdw_choosing_nothing_only_clears_the_own_choices(self):
+        self.sql("INSERT INTO selections (student_id, presentation_id) VALUES (1, 20), (2, 20)")
+        self.submit("tdw", {})
+        self.assertEqual(self.rows("SELECT student_id, presentation_id FROM selections"), [(2, 20)])
+
 
 if __name__ == "__main__":
     unittest.main()
