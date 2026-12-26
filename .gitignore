@@ -17,6 +17,9 @@ wbgym.db-journal
 instance
 migrations
 
+# Created by the app, belongs to each server
+src/app/data/module_status.json
+
 uv.lock
 
 tmpclaude-*-cwd
