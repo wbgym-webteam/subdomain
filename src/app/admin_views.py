@@ -25,6 +25,8 @@ from .sms_logincode_export import export_logincodes as export_logincodesSMS
 from .sms_selection_export import SelectionExporter as SelectionExporterSMS
 from .sms_selection_engine import run_engine as run_sms_engine
 from .sms_assignment_export import AssignmentExporter as AssignmentExporterSMS
+from .backup import BackupError
+from .backup_views import backup_before_change, backup_after_change, show_backup_message
 from . import db
 from .models import StudentSMS, Student_course, Course, SMSAssignment
 
@@ -74,9 +76,18 @@ def tdw_upload_file():
     file = request.files["file"]
     if file.filename == "":
         return redirect("/admin/tdw/panel")  # Use absolute path
+
+    # The import wipes all TdW data, so back it up first
+    try:
+        backup_before_change()
+    except BackupError as e:
+        show_backup_message(f"Nothing was imported. {e}", ok=False)
+        return redirect("/admin/tdw/panel")
+
     file.save("app/data/tdw/uploads/workbook.xlsx")
 
     FileHandler()
+    backup_after_change()
     return redirect("/admin/tdw/panel")  # Use absolute path
 
 
@@ -96,6 +107,7 @@ def tdw_module_status():
     with open(_module_status_path, "w") as f:
         json.dump(data, f, indent=4)
 
+    backup_after_change()
     return redirect("/admin/tdw/panel")  # Use absolute path
 
 
@@ -172,7 +184,10 @@ def sms_upload_file():
     print(f"Received SMS upload in memory: {buffer.getbuffer().nbytes} bytes")
 
     try:
+        # The import wipes all SmS data, so back it up first
+        backup_before_change()
         FileHandlerSMS(buffer)
+        backup_after_change()
         print("Data file uploaded and processed successfully")
         flash("Daten erfolgreich hochgeladen und verarbeitet.", "success")
     except Exception as e:
@@ -200,6 +215,7 @@ def sms_module_status():
     with open(_module_status_path, "w") as f:
         json.dump(data, f, indent=4)
 
+    backup_after_change()
     return redirect("/admin/sms/panel")  # Use absolute path
 
 
@@ -241,6 +257,7 @@ def sms_export_selections():
 def sms_run_engine():
     try:
         stats = run_sms_engine(db)
+        backup_after_change()
         total = stats["total_students"]
         parts = [f"Total Students: {total}"]
         if stats.get("happiness_score") is not None:

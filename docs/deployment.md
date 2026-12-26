@@ -49,3 +49,5 @@
     ```sh
     curl http://localhost:8000
     ```
+
+9. Set up the timer for the automatic backups: [Setting up the timer](./backups.md#setting-up-the-timer)

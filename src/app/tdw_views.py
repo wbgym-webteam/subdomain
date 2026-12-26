@@ -124,7 +124,6 @@ def submit_selection():
                         f"INSERT INTO selections (student_id, presentation_id) VALUES ({student_id}, {presentation_id})"
                     )
                 )
-                db.session.commit()
             else:
                 pass
 
@@ -148,7 +147,9 @@ def submit_selection():
                         f"DELETE FROM selections WHERE student_id = {student_id} AND presentation_id = {str(result[0])}"
                     )
                 )
-                db.session.commit()
+
+        # One commit for everything, so a backup can never catch half a selection
+        db.session.commit()
     return redirect("/tdw")
 
 

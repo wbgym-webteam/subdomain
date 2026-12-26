@@ -52,5 +52,8 @@ TdW - Admin Panel
         <p class="status">{{ status }}</p>
         <input type="submit" value="Activate / Deactivate">
     </form>
+
+    {% set backup_module = "tdw" %}
+    {% include "admin/_backups.html" %}
 </main>
 {% endblock %}
