@@ -131,50 +131,7 @@ sudo systemctl restart nginx    # restart the nginx server to apply the newe cha
 
 ## Automatic Backups
 
-The database is backed up to `src/instance/backup/` every hour from 05:00 to 23:00 and at 02:00 (Berlin time), but only while at least one module is active. A systemd timer starts the backup command. More about the backups: [Backups](../../backups.md).
-
-1. Create the backup service. Use the same `User`, `Group`, `WorkingDirectory` and `PATH` as in the Gunicorn service from step 6
-```sh
-sudo nano /etc/systemd/system/{service_name}-backup.service
-```
-```ini
-[Unit]
-Description=Back up the subdomain database
-
-[Service]
-Type=oneshot
-User={username}
-Group=www-data
-WorkingDirectory=/home/{directory_name}/subdomain/src
-ExecStart=/home/{directory_name}/subdomain/.venv/bin/flask --app main backup
-```
-
-2. Create the timer
-```sh
-sudo nano /etc/systemd/system/{service_name}-backup.timer
-```
-```ini
-[Unit]
-Description=Back up the subdomain database hourly, less often at night
-
-[Timer]
-OnCalendar=*-*-* 02,05..23:00:00 Europe/Berlin
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-```
-
-3. Test the backup once, then start the timer
-```sh
-sudo systemctl daemon-reload
-sudo systemctl start {service_name}-backup.service      # makes one backup now, if a module is active
-sudo journalctl -u {service_name}-backup.service -n 20  # shows the created file or the error
-sudo systemctl enable --now {service_name}-backup.timer
-systemctl list-timers {service_name}-backup.timer       # shows when it runs next
-```
-
-**After every deployment**, check in the admin panels which modules are active: `src/app/data/module_status.json` is tracked by Git, so a `git pull` can change it. If all modules are inactive there, no scheduled backups are made.
+The database is backed up by a systemd timer. Set it up once after the first deployment: [Setting up the timer](../../backups.md#setting-up-the-timer).
 
 ## Routine Commands
 

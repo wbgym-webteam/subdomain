@@ -8,7 +8,7 @@ All modules share one SQLite database (`src/instance/wbgym.db`). Every backup is
 
 ## When a backup is made
 
-- **On schedule**, while at least one module is active: every hour from 05:00 to 23:00, and at 02:00. This needs the timer from the [deployment guide](./modules/deployments/pt.md#automatic-backups).
+- **On schedule**, while at least one module is active: every hour from 05:00 to 23:00, and at 02:00. This needs the [timer](#setting-up-the-timer).
 - **Always**: before and after an Excel import, after the selection engine has saved a result, when a module is switched on or off, before a restore, and with "Back up now".
 
 If the backup before an import or a restore fails, the import or restore is cancelled. In all other cases you only get a warning.
@@ -24,6 +24,59 @@ The "Backups" section is in the admin panel of each module.
 - **Download** saves the file on your computer. Do this now and then, because the backups are on the same server as the site.
 
 A restore also brings back the login codes from the backup. Codes from a later import stop working.
+
+## Setting up the timer
+
+This is needed once per server. Replace `{service_name}`, `{username}` and `{path}` with your own values. `{path}` is the folder with the `src` folder in it.
+
+1. Create the backup service
+```sh
+sudo nano /etc/systemd/system/{service_name}-backup.service
+```
+```ini
+[Unit]
+Description=Back up the subdomain database
+
+[Service]
+Type=oneshot
+# Has to be the same user as in the Gunicorn service
+User={username}
+WorkingDirectory={path}/src
+ExecStart={path}/.venv/bin/flask --app main backup
+```
+If the site runs with Docker Compose, use these lines in the `[Service]` part instead:
+```ini
+Type=oneshot
+WorkingDirectory={path}
+ExecStart=/usr/bin/docker compose exec -T web uv run flask --app main backup
+```
+
+2. Create the timer
+```sh
+sudo nano /etc/systemd/system/{service_name}-backup.timer
+```
+```ini
+[Unit]
+Description=Back up the subdomain database
+
+[Timer]
+OnCalendar=*-*-* 02,05..23:00:00 Europe/Berlin
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+3. Test the backup once, then start the timer
+```sh
+sudo systemctl daemon-reload
+sudo systemctl start {service_name}-backup.service      # makes one backup now, if a module is active
+sudo journalctl -u {service_name}-backup.service -n 20  # shows the created file or the error
+sudo systemctl enable --now {service_name}-backup.timer
+systemctl list-timers {service_name}-backup.timer       # shows when it runs next
+```
+
+**After every deployment**, check in the admin panels which modules are active: `src/app/data/module_status.json` is tracked by Git, so a `git pull` can change it. If all modules are inactive there, no scheduled backups are made.
 
 ## For developers
 

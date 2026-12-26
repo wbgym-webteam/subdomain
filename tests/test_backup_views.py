@@ -262,7 +262,7 @@ class ImportTests(ViewCase):
         "pt": ("pt_students", lambda: workbook(
             [[5, None, None, None, 9, 1, "m"]], [[10, "Yoga", "P", "T", "D", 1, 20, 1, "A1", "u"]])),
         "tdw": ("students", lambda: workbook(
-            [[5, None, None, None, 9, 1]], [], [[20, "Physik", "P", None, -1]], [])),
+            [[5, "Muster", "Max", None, 9, 1]], [], [[20, "Physik", "P", None, -1]], [])),
         "sms": ("students_sms", lambda: workbook(
             [[5, None, None, None, 9, 1]], [[30, "Schach", "D", "T", 5, 12, 20, "H", 1, 1]])),
     }
