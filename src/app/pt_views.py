@@ -157,11 +157,11 @@ def submit_selection():
     if request.method == "POST":
         student_id = str(session["pt_student_id"])
         
-        # Clear existing selections for this student
+        # Clear existing selections for this student. This is only committed together
+        # with the new ones, so a backup can never catch a student without choices.
         db.session.execute(
             text(f"DELETE FROM pt_selections WHERE student_id = {student_id}")
         )
-        db.session.commit()
         
         # Process rankings for each column
         form_data = request.form.to_dict()

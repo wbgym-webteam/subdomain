@@ -108,6 +108,10 @@ PT - Admin Panel
         <p class="status">{{ status }}</p>
         <input type="submit" value="Activate / Deactivate">
     </form>
+    <hr>
+
+    {% set backup_module = "pt" %}
+    {% include "admin/_backups.html" %}
 </main>
 
 <script>

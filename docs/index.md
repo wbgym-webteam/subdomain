@@ -9,6 +9,7 @@
 
 - [GitHub Repository](https://github.com/wbgym-webteam/subdomain)
 - [Installation Guide](./installation.md)
+- [Backups](./backups.md)
 
 **Module Docs**:
 

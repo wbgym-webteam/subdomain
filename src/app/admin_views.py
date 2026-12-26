@@ -19,6 +19,8 @@ from flask import send_file
 from .tdw_filehandler_secure import FileHandlerTDWSecure, load_names_map
 from .tdw_logincode_export_secure import export_logincodes_secure_ram
 from .tdw_selection_export_secure import SelectionExporterSecureRAM
+from .backup import BackupError
+from .backup_views import backup_before_change, backup_after_change, show_backup_message
 from . import db
 
 admin_views = Blueprint("admin_views", __name__, static_folder="static")
@@ -68,9 +70,18 @@ def upload_file():
     file = request.files["file"]
     if file.filename == "":
         return redirect(url_for("admin_views.tdwPanel"))
+
+    # The import wipes all TdW data, so back it up first
+    try:
+        backup_before_change()
+    except BackupError as e:
+        show_backup_message(f"Nothing was imported. {e}", ok=False)
+        return redirect("/admin/tdw/panel")
+
     file.save("app/data/tdw/uploads/workbook.xlsx")
 
     FileHandlerTDWSecure()
+    backup_after_change()
     return redirect("/admin/tdw/panel")
 
 
@@ -90,6 +101,7 @@ def module_status():
     with open("app/data/module_status.json", "w") as f:
         json.dump(data, f, indent=4)
 
+    backup_after_change()
     return redirect("./panel")
 
 

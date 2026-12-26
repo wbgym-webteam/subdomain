@@ -49,6 +49,7 @@ def create_app():
         from .tdw_views import tdw
         from .pt_views import pt
         from .pt_admin_views import pt_admin_views  # <-- add this import
+        from .backup_views import backups
 
         app.register_blueprint(views, url_prefix="/")
         app.register_blueprint(auth, url_prefix="/")
@@ -56,6 +57,7 @@ def create_app():
         app.register_blueprint(tdw, url_prefix="/tdw")
         app.register_blueprint(pt, url_prefix="/pt")
         app.register_blueprint(pt_admin_views, url_prefix="/admin")  # <-- add url_prefix
+        app.register_blueprint(backups)
 
         # db.drop_all()
         db.create_all()
