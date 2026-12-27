@@ -155,5 +155,77 @@ class TdWSubmitTests(SubmitCase):
         self.assertEqual(self.saved(), self.OLD)
 
 
+@needs("sms")
+class SmSSubmitTests(SubmitCase):
+    module = "sms"
+    query = "SELECT Student_id, Course_id, weight FROM student_course ORDER BY 1, 2"
+    # Courses 30 to 36 are for everyone, 40 is only for grades 11 and 12
+    VALID = {f"wish_{30 + n}": str(n) for n in range(1, 7)}
+    OLD = [(1, 30, 1), (1, 31, 2), (2, 30, 1)]
+    OLD_CHOICES = "INSERT INTO student_course (Student_id, Course_id, weight) VALUES (1, 30, 1), (1, 31, 2), (2, 30, 1)"
+    NEW = [(1, 30 + n, n) for n in range(1, 7)] + [(2, 30, 1)]
+
+    def setUp(self):
+        super().setUp()
+        courses = ", ".join(f"({i}, 'K{i}', 'B', 'H', 'O', {low}, 12, 20, 1, 1)" for i, low in [(i, 5) for i in range(30, 37)] + [(40, 11)])
+        self.sql(
+            "INSERT INTO students_sms (Student_id, grade, grade_selector, logincode) VALUES (1, 9, 1, 'a'), (2, 9, 1, 'b')",
+            f"INSERT INTO courses VALUES {courses}",
+        )
+        self.sql(self.OLD_CHOICES)
+
+    def test_valid_wishes_replace_the_old_ones_in_one_step(self):
+        self.assertEqual(self.saved(), self.OLD)
+        states = self.committed_states(lambda: self.submit(self.VALID))
+        self.assertEqual(states, [self.NEW])
+
+    def test_courses_without_a_wish_are_ignored(self):
+        response = self.submit({**self.VALID, "wish_30": ""})
+        self.assertEqual(response.location, "/sms/?success=true")
+        self.assertEqual(self.saved(), self.NEW)
+
+    def test_forms_breaking_the_rules_change_nothing(self):
+        without_last = {k: v for k, v in self.VALID.items() if k != "wish_36"}
+        forms = {
+            "guaranteed place": {**without_last, "wish_36": "0"},
+            "same wish twice": {**without_last, "wish_36": "5"},
+            "wish that does not exist": {**without_last, "wish_36": "7"},
+            "wish that is no number": {**without_last, "wish_36": "x"},
+            "other grade": {**without_last, "wish_40": "6"},
+            "unknown course": {**without_last, "wish_99": "6"},
+            "course that is no number": {**without_last, "wish_x": "6"},
+            "five wishes": without_last,
+            "seven wishes": {**self.VALID, "wish_30": "7"},
+            "nothing": {},
+        }
+        for name, form in forms.items():
+            with self.subTest(name):
+                self.sql("DELETE FROM student_course", self.OLD_CHOICES)
+                response = self.submit(form)
+                self.assertEqual(self.saved(), self.OLD)
+                self.assertEqual(response.location, "/login")
+                self.assertIn("nicht gespeichert", self.client.get("/login").text)
+
+    def test_nothing_is_saved_after_the_module_was_closed(self):
+        self.set_status("inactive")
+        response = self.submit(self.VALID)
+        self.assertEqual(self.saved(), self.OLD)
+        self.assertEqual(response.location, "/login")
+        self.assertIn("nicht gespeichert", self.client.get("/login").text)
+
+    def test_without_a_valid_student_you_are_sent_to_the_login(self):
+        self.assertEqual(self.client.post("/sms/submit_selection", data=self.VALID).location, "/login")
+        self.assertEqual(self.submit(self.VALID, student="999").location, "/login")
+        self.assertEqual(self.saved(), self.OLD)
+
+    def test_page_offers_exactly_the_courses_that_can_be_saved(self):
+        with self.client.session_transaction() as session:
+            session["sms_student_id"] = "1"
+        page = self.client.get("/sms/").text
+        for course in range(30, 37):
+            self.assertIn(f'name="wish_{course}"', page)
+        self.assertNotIn('name="wish_40"', page)
+
+
 if __name__ == "__main__":
     unittest.main()

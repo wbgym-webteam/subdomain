@@ -1,14 +1,43 @@
-from flask import Blueprint, render_template, request, redirect, url_for, session
+from flask import Blueprint, render_template, request, redirect, url_for, session, flash
 import sqlalchemy
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
 # TODO: Import the models from the models.py file
 from .models import StudentSMS, Course, Student_course
+from .module_status import is_module_active
 
 from . import db
 
 sms = Blueprint("sms", __name__)
+
+# The page has the same limit in templates/sms/sms_selection.html
+WISHES = 6
+
+
+def visible_courses(grade):
+    """The courses a student may choose: the ones for their grade."""
+    return [
+        course
+        for course in db.session.scalars(db.select(Course))
+        if (course.course_minimum_grade or 1) <= grade <= (course.course_maximum_grade or 13)
+    ]
+
+
+def read_wishes(form, courses):
+    """The wishes as {course id: priority}, or None if the page can't have sent them.
+
+    Every priority from 1 to 6 has to be there exactly once. A 0 would even be a
+    guaranteed place for the selection engine.
+    """
+    course_ids = {f"wish_{course.course_id}": course.course_id for course in courses}
+    sent = {key: value for key, value in form.items() if key.startswith("wish_") and value}
+    if not sent.keys() <= course_ids.keys():
+        return None
+    if sorted(sent.values()) != [str(n) for n in range(1, WISHES + 1)]:
+        return None
+    return {course_ids[key]: int(value) for key, value in sent.items()}
+
 
 # ---------------------------------------------------------------
 # SMS Routes
@@ -58,34 +87,16 @@ def selection():
             courses_list = []
 
             try:
-                db_courses = db.session.execute(db.select(Course)).all()
-                
-                # Debug: Check if courses exist
-                print(f"Total courses found: {len(db_courses)}")
-                print(f"Student grade: {grade}")
-
-                for course in db_courses:
-                    course_obj = course[0]
-                    print(f"Course: {course_obj.course_title}, Min Grade: {course_obj.course_minimum_grade}, Max Grade: {course_obj.course_maximum_grade}")
-                    
-                    # Check if grade is within range - handle None values
-                    min_grade = course_obj.course_minimum_grade or 1
-                    max_grade = course_obj.course_maximum_grade or 13
-                    
-                    if min_grade <= grade <= max_grade:
-                        # Create course dictionary matching template expectations
-                        course_dict = {
-                            'id': course_obj.course_id,
-                            'name': course_obj.course_title or 'Unnamed Course',
-                            'hosts': course_obj.course_hosts or 'TBD',
-                            'teacher': course_obj.course_Overseers or 'TBD',
-                            'available_spots': course_obj.course_maximum_people or 0,
-                            'description': course_obj.course_description or 'No description available'
-                        }
-                        courses_list.append(course_dict)
-                        print(f"Added course: {course_dict['name']}")
-
-                print(f"Final courses list length: {len(courses_list)}")
+                for course_obj in visible_courses(grade):
+                    # Create course dictionary matching template expectations
+                    courses_list.append({
+                        'id': course_obj.course_id,
+                        'name': course_obj.course_title or 'Unnamed Course',
+                        'hosts': course_obj.course_hosts or 'TBD',
+                        'teacher': course_obj.course_Overseers or 'TBD',
+                        'available_spots': course_obj.course_maximum_people or 0,
+                        'description': course_obj.course_description or 'No description available'
+                    })
             except Exception as e:
                 print(f"Error fetching courses: {e}")
                 courses_list = []
@@ -126,35 +137,33 @@ def selection():
 @sms.route("/submit_selection", methods=["POST"])
 def submit_selection():
     try:
-        # Ensure 'sms_student_id' exists in the session
-        if "sms_student_id" not in session:
-            print("Error: 'sms_student_id' not found in session.")
-            return redirect("/login")  # Redirect to login if not set
+        student = db.session.get(StudentSMS, session.get("sms_student_id") or 0)
+        if student is None:
+            return redirect("/login")
+        student_id = student.Student_id
 
-        student_id = str(session["sms_student_id"])
+        if not is_module_active("SmS"):
+            flash("Die Auswahl ist geschlossen. Ihre Änderungen wurden nicht gespeichert.", "error")
+            return redirect("/login")
 
-        # Collect wish selections from form
-        wish_selections = {}
-        for key, value in request.form.items():
-            if key.startswith('wish_') and value:
-                course_id = key.replace('wish_', '')
-                priority = int(value)
-                wish_selections[course_id] = priority
-
-        if len(wish_selections) != 6:
-            return redirect(url_for('sms.selection', error='true'))
+        # The page only offers allowed courses, but anyone can send a manipulated
+        # form. So check the same rules here and change nothing if one is broken.
+        wish_selections = read_wishes(request.form, visible_courses(student.grade))
+        if wish_selections is None:
+            flash("Ihre Auswahl war ungültig und wurde nicht gespeichert. Bitte melden Sie sich an und wählen Sie erneut.", "error")
+            return redirect("/login")
 
         try:
             # Clear existing selections for this student - use correct table name
             db.session.execute(
-                db.delete(Student_course).filter_by(Student_id=int(student_id))
+                db.delete(Student_course).filter_by(Student_id=student_id)
             )
 
             # Insert new wish-based selections using ORM
             for course_id, priority in wish_selections.items():
                 new_selection = Student_course(
-                    Student_id=int(student_id),
-                    Course_id=int(course_id),
+                    Student_id=student_id,
+                    Course_id=course_id,
                     weight=priority
                 )
                 db.session.add(new_selection)

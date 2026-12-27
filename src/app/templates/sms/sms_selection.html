@@ -263,16 +263,12 @@
                 
                 fetch('{{ url_for("sms.submit_selection") }}', {
                     method: 'POST',
-                    body: formData
-                }).then(response => {
-                    if (response.ok) {
-                        window.location.href = '{{ url_for("sms.logout") }}';
-                    } else {
-                        console.error('Failed to submit selections');
-                        window.location.href = '{{ url_for("sms.logout") }}';
-                    }
+                    body: formData,
+                    // Following the redirect would use up the message if nothing was saved
+                    redirect: 'manual'
                 }).catch(error => {
                     console.error('Error submitting selections:', error);
+                }).finally(() => {
                     window.location.href = '{{ url_for("sms.logout") }}';
                 });
             } else if (wishes.length > 6) {
