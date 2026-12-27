@@ -62,6 +62,9 @@ def admin_required(f):
                 # Return 401 Unauthorized for AJAX/fetch requests
                 return jsonify({'error': 'Unauthorized', 'redirect': '/admin_login'}), 401
 
+            # A form can't be sent again after the login, so only pages are remembered
+            if request.method != "GET":
+                return redirect("/admin_login")
             # Preserve the original URL for redirect after login (for normal page requests)
             return redirect(f"/admin_login?next={request.url}")
         return f(*args, **kwargs)

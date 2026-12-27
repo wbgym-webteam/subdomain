@@ -44,6 +44,7 @@ def zip_files():
 def export_logincodes():
     print(os.getcwd())
     output_dir = os.getenv("OUTPUT_DIR", "./app/data/tdw/downloads")
+    os.makedirs(output_dir, exist_ok=True)
 
     # ----------------------------------------------------------------
     # NEW: CLEANUP OLD FILES

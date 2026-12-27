@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/favicon.svg') }}">
+    <title>SMS Kurswahl - {{ student }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='sms/sms_selection.css') }}">
+</head>
+<body>
+    <!-- Top spacer removed for better accessibility -->
+
+    <!-- Course selection form matching login structure -->
+    <div class="login-container sms-container">
+        <div class="top-bar">
+            <img src="{{ url_for('static', filename='images/Webteam_Logo.png') }}"
+                 alt="Weinberg Gymnasium Logo" class="header-logo">
+            <a href="#" onclick="handleLogout(); return false;" class="logout-btn">Abmelden</a>
+        </div>
+
+        <!-- Success message -->
+        <div id="success-message" class="success-message {% if not request.args.get('success') %}success-hidden{% endif %}">
+            <span class="success-icon">✓</span>
+            <span class="success-text">Ihre Kurswahl wurde erfolgreich gespeichert!</span>
+        </div>
+
+        <div class="header-section">
+            <h1>SMS Kurswahl</h1>
+            <p class="instruction-text">Bitte wählen Sie Ihre Kurswünsche aus (1. Wunsch = höchste Priorität, max. 6 Wünsche)</p>
+        </div>
+
+        <div class="selection-counter">
+            <div class="counter-main">
+                Ausgewählte Kurswünsche: <span id="selection-count">0</span>/<span id="selection-limit">6</span>
+            </div>
+            <!-- Debug info -->
+            <div class="debug-info">
+                Verfügbare Kurse: {{ courses|length }}
+            </div>
+        </div>
+
+        <form action="{{ url_for('sms.submit_selection') }}" method="post">
+            <div class="courses-container">
+                {% if courses %}
+                    {% for course in courses %}
+                    <div class="course-card">
+                        <div class="course-header" onclick="toggleCourse('{{ course.id }}')">
+                            <div class="course-title-section">
+                                <h3 class="course-title">{{ course.name }}</h3>
+                                <div class="expand-icon" id="icon_{{ course.id }}">▼</div>
+                            </div>
+                            <div class="wish-dropdown-section">
+                                <select name="wish_{{ course.id }}" 
+                                        id="wish_{{ course.id }}" 
+                                        class="wish-select" 
+                                        title="Wunschpriorität für {{ course.name }}"
+                                        aria-label="Wunschpriorität für {{ course.name }}"
+                                        onchange="updateWishes()"
+                                        onclick="event.stopPropagation()">
+                                    <option value="">Nicht gewählt</option>
+                                    {% set selected_priority = chosen_courses.get(course.id|string) %}
+                                    <option value="1" {% if selected_priority == 1 %}selected{% endif %}>1. Wunsch</option>
+                                    <option value="2" {% if selected_priority == 2 %}selected{% endif %}>2. Wunsch</option>
+                                    <option value="3" {% if selected_priority == 3 %}selected{% endif %}>3. Wunsch</option>
+                                    <option value="4" {% if selected_priority == 4 %}selected{% endif %}>4. Wunsch</option>
+                                    <option value="5" {% if selected_priority == 5 %}selected{% endif %}>5. Wunsch</option>
+                                    <option value="6" {% if selected_priority == 6 %}selected{% endif %}>6. Wunsch</option>
+                                </select>
+                            </div>
+                        </div>
+                        
+                        <div class="course-details course-details-hidden" id="details_{{ course.id }}">
+
+                            <div class="detail-row">
+                                <span class="detail-label">Beschreibung:</span>
+                                <span class="detail-value">{{ course.description }}</span>
+                            </div>
+                            <div class="detail-row">
+                                <span class="detail-label">Hosts:</span>
+                                <span class="detail-value">{{ course.hosts }}</span>
+                            </div>
+                           <div class="detail-row">
+                                <span class="detail-label">Lehrer:</span>
+                                <span class="detail-value">{{ course.teacher }}</span>
+                            </div>
+                            <div class="detail-row">
+                                <span class="detail-label">Verfügbare Plätze:</span>
+                                <span class="detail-value">{{ course.available_spots }} Plätze</span>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                <div class="no-courses-message">
+                    <p><strong>Keine Kurse verfügbar</strong></p>
+                    <p>Es wurden keine Kurse für Ihre Klassenstufe gefunden.</p>
+                </div>
+                {% endif %}
+            </div>
+            
+            <input type="submit" value="Auswahl speichern" class="submit" id="submitBtn" disabled>
+        </form>
+
+        <!-- Error message for conflicts -->
+        <div id="limit-message" class="error-message error-hidden">
+            <span id="limit-text">Bitte beachten Sie: Jede Priorität kann nur einmal vergeben werden!</span>
+        </div>
+
+        <!-- Wishes summary -->
+        <div id="wishes-summary" class="wishes-container">
+            <h3>Ihre Kurswünsche im Überblick:</h3>
+            <div id="wishesDisplay">
+                <ol>
+                    <li id="wish-slot-1" class="wish-slot empty">1. Wunsch: <span class="empty-text">Noch nicht ausgewählt</span></li>
+                    <li id="wish-slot-2" class="wish-slot empty">2. Wunsch: <span class="empty-text">Noch nicht ausgewählt</span></li>
+                    <li id="wish-slot-3" class="wish-slot empty">3. Wunsch: <span class="empty-text">Noch nicht ausgewählt</span></li>
+                    <li id="wish-slot-4" class="wish-slot empty">4. Wunsch: <span class="empty-text">Noch nicht ausgewählt</span></li>
+                    <li id="wish-slot-5" class="wish-slot empty">5. Wunsch: <span class="empty-text">Noch nicht ausgewählt</span></li>
+                    <li id="wish-slot-6" class="wish-slot empty">6. Wunsch: <span class="empty-text">Noch nicht ausgewählt</span></li>
+                </ol>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Logout confirmation modal -->
+    <div id="logout-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-text">
+        <div class="modal-box">
+            <h2 class="modal-title" id="modal-title">Abmelden?</h2>
+            <p class="modal-text" id="modal-text"></p>
+            <div class="modal-actions">
+                <button type="button" class="modal-btn modal-btn-cancel" id="modal-cancel">Zurück</button>
+                <button type="button" class="modal-btn modal-btn-confirm" id="modal-confirm">Abmelden</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="student-footer">
+        <p>Diese Website wurde komplett von Schülern der Webteam AG aufgebaut und wird durch Schüler der AG verwaltet.</p>
+        <div class="info-container">
+            <div class="info-icon">i</div>
+            <div class="info-popover">
+                <strong>Erstellt von:</strong>
+                <ul style="text-align: left; margin-top: 5px; padding-left: 20px; margin-bottom: 0;">
+                    <li>Nicolas Evdokimov</li>
+                    <li>Michael Vorogushyn</li>
+                    <li>Linus Busch</li>
+                    <li>Philipp Kretschmer</li>
+                    <li>Samuel Schlusche</li>
+                </ul>
+                <strong>Unterstützt von:</strong>
+                <ul style="text-align: left; margin-top: 5px; padding-left: 20px; margin-bottom: 0;">
+                    <li>Herrn Debray</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function toggleCourse(courseId) {
+            const details = document.getElementById('details_' + courseId);
+            const icon = document.getElementById('icon_' + courseId);
+            
+            if (details.style.display === 'none' || details.style.display === '') {
+                details.style.display = 'block';
+                icon.textContent = '▲';
+                icon.style.transform = 'rotate(180deg)';
+            } else {
+                details.style.display = 'none';
+                icon.textContent = '▼';
+                icon.style.transform = 'rotate(0deg)';
+            }
+        }
+
+        function updateWishes() {
+            const wishSelects = document.querySelectorAll('select[name^="wish_"]');
+            const selectionCount = document.getElementById('selection-count');
+            const limitMessage = document.getElementById('limit-message');
+            const submitBtn = document.getElementById('submitBtn');
+
+            // Reset all wish slots
+            for (let i = 1; i <= 6; i++) {
+                const slot = document.getElementById(`wish-slot-${i}`);
+                slot.innerHTML = `${i}. Wunsch: <span class="empty-text">Noch nicht ausgewählt</span>`;
+                slot.className = 'wish-slot empty';
+            }
+
+            // Collect all selected wishes
+            const wishes = [];
+            const usedPriorities = new Set();
+            let hasConflict = false;
+
+            wishSelects.forEach(select => {
+                const courseId = select.name.replace('wish_', '');
+                const priority = select.value;
+                const courseName = select.closest('.course-card').querySelector('.course-title').textContent;
+
+                if (priority) {
+                    if (usedPriorities.has(priority)) {
+                        hasConflict = true;
+                    }
+                    usedPriorities.add(priority);
+                    wishes.push({
+                        courseId: courseId,
+                        courseName: courseName,
+                        priority: parseInt(priority)
+                    });
+                }
+            });
+
+            // Update selection count
+            selectionCount.textContent = wishes.length;
+
+            // Fill the wish slots with selected courses
+            wishes.forEach(wish => {
+                const slot = document.getElementById(`wish-slot-${wish.priority}`);
+                slot.innerHTML = `${wish.priority}. Wunsch: <strong>${wish.courseName}</strong>`;
+                slot.className = 'wish-slot filled';
+            });
+
+            const allSix = wishes.length === 6 && !hasConflict;
+
+            // Show/hide error message and enable/disable submit
+            if (hasConflict) {
+                limitMessage.querySelector('#limit-text').textContent = 'Bitte beachten Sie: Jede Priorität kann nur einmal vergeben werden!';
+                limitMessage.style.display = 'block';
+                submitBtn.disabled = true;
+                submitBtn.classList.remove('submit-ready');
+            } else if (wishes.length > 6) {
+                limitMessage.querySelector('#limit-text').textContent = 'Maximal 6 Wünsche erlaubt!';
+                limitMessage.style.display = 'block';
+                submitBtn.disabled = true;
+                submitBtn.classList.remove('submit-ready');
+            } else if (allSix) {
+                limitMessage.style.display = 'none';
+                submitBtn.disabled = false;
+                submitBtn.classList.add('submit-ready');
+            } else {
+                limitMessage.style.display = 'none';
+                submitBtn.disabled = true;
+                submitBtn.classList.remove('submit-ready');
+            }
+        }
+        
+        function handleLogout() {
+            const wishSelects = document.querySelectorAll('select[name^="wish_"]');
+            const wishes = [];
+            
+            // Check if there are any selected wishes
+            wishSelects.forEach(select => {
+                if (select.value) {
+                    wishes.push({
+                        courseId: select.name.replace('wish_', ''),
+                        priority: select.value
+                    });
+                }
+            });
+
+            if (wishes.length === 6) {
+                // Auto-submit if exactly 6 wishes are selected
+                const form = document.querySelector('form');
+                const formData = new FormData(form);
+                
+                fetch('{{ url_for("sms.submit_selection") }}', {
+                    method: 'POST',
+                    body: formData
+                }).then(response => {
+                    if (response.ok) {
+                        window.location.href = '{{ url_for("sms.logout") }}';
+                    } else {
+                        console.error('Failed to submit selections');
+                        window.location.href = '{{ url_for("sms.logout") }}';
+                    }
+                }).catch(error => {
+                    console.error('Error submitting selections:', error);
+                    window.location.href = '{{ url_for("sms.logout") }}';
+                });
+            } else if (wishes.length > 6) {
+                showLogoutModal(wishes.length + ' Wünsche gewählt – es sind genau 6 nötig. So nicht speicherbar; nicht gespeicherte Änderungen gehen verloren.');
+            } else if (wishes.length > 0) {
+                showLogoutModal('Erst ' + wishes.length + ' von 6 Wünschen gewählt. Diese Auswahl geht beim Abmelden verloren.');
+            } else {
+                // No wishes selected, just logout
+                window.location.href = '{{ url_for("sms.logout") }}';
+            }
+        }
+
+        // Custom mobile-friendly logout confirmation modal
+        function showLogoutModal(message) {
+            const modal = document.getElementById('logout-modal');
+            const modalText = document.getElementById('modal-text');
+            const confirmBtn = document.getElementById('modal-confirm');
+            const cancelBtn = document.getElementById('modal-cancel');
+
+            modalText.textContent = message;
+            modal.classList.add('modal-open');
+            document.body.style.overflow = 'hidden';
+            confirmBtn.focus();
+
+            function closeModal() {
+                modal.classList.remove('modal-open');
+                document.body.style.overflow = '';
+                confirmBtn.removeEventListener('click', onConfirm);
+                cancelBtn.removeEventListener('click', onCancel);
+                modal.removeEventListener('click', onOverlayClick);
+                document.removeEventListener('keydown', onKeydown);
+            }
+
+            function onConfirm() {
+                closeModal();
+                window.location.href = '{{ url_for("sms.logout") }}';
+            }
+
+            function onCancel() {
+                closeModal();
+            }
+
+            function onOverlayClick(event) {
+                if (event.target === modal) {
+                    closeModal();
+                }
+            }
+
+            function onKeydown(event) {
+                if (event.key === 'Escape') {
+                    closeModal();
+                }
+            }
+
+            confirmBtn.addEventListener('click', onConfirm);
+            cancelBtn.addEventListener('click', onCancel);
+            modal.addEventListener('click', onOverlayClick);
+            document.addEventListener('keydown', onKeydown);
+        }
+
+        // Initialize the page
+        document.addEventListener('DOMContentLoaded', function() {
+            updateWishes();
+            
+            // Check for success parameter and show message
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.get('success') === 'true') {
+                const successMessage = document.getElementById('success-message');
+                if (successMessage) {
+                    successMessage.classList.remove('success-hidden');
+                    // Auto-hide after 5 seconds
+                    setTimeout(() => {
+                        successMessage.classList.add('success-hidden');
+                    }, 5000);
+                }
+            }
+        });
+    </script>
+<style>
+    html, body {
+        margin: 0;
+        padding: 0;
+        height: auto;
+        min-height: 100vh;
+        overflow-x: hidden;
+        scroll-behavior: smooth;
+        font-family: 'Arial', sans-serif;
+        background: linear-gradient(135deg, #560d4f, #8846a4);
+        color: #fff;
+    }
+
+    body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .sms-container {
+        flex: 1 0 auto;
+    }
+
+    .student-footer {
+        width: 100%;
+        flex-shrink: 0;
+        background-color: #560d4f;
+        color: white;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 0;
+        font-family: 'Arial', sans-serif;
+        font-size: 12px;
+        border-top: 1px solid #7b598d;
+    }
+
+    .student-footer p {
+        margin: 0;
+        font-weight: bold;
+    }
+
+    .info-container {
+        position: relative;
+        display: inline-block;
+        vertical-align: super;
+    }
+
+    .info-icon {
+        font-family: 'Georgia', 'Times New Roman', serif;
+        font-size: 12px;
+        font-weight: bold;
+        background-color: rgba(221, 221, 221, 0.8);
+        color: #000;
+        border-radius: 50%;
+        width: 14px;
+        height: 14px;
+        line-height: 14px;
+        text-align: center;
+        cursor: pointer;
+        display: block;
+    }
+
+    .info-popover {
+        display: none;
+        position: absolute;
+        bottom: 150%;
+        left: 50%;
+        transform: translateX(-50%);
+        background-color: white;
+        color: #333;
+        padding: 15px;
+        border-radius: 5px;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+        width: 200px;
+        text-align: left;
+        font-size: 12px;
+        z-index: 101;
+    }
+
+    .info-container:hover .info-popover {
+        display: block;
+    }
+
+    .info-popover::after {
+        content: "";
+        position: absolute;
+        top: 100%;
+        left: 50%;
+        margin-left: -5px;
+        border-width: 5px;
+        border-style: solid;
+        border-color: white transparent transparent transparent;
+    }
+
+    .sms-container h1,
+    .sms-container h2,
+    .sms-container h3,
+    .sms-container p,
+    .sms-container span,
+    .sms-container div,
+    .sms-container button,
+    .sms-container input,
+    .sms-container select,
+    .sms-container label,
+    .sms-container li {
+        font-family: 'Arial', sans-serif;
+    }
+
+
+    .sms-container {
+        max-width: 1200px;
+        width: 90%;
+        padding-top: 0;
+        margin-top: 0;
+        margin-bottom: 50px;
+        position: relative;
+        z-index: 1;
+        overflow: visible;
+        height: auto;
+}
+
+    
+
+    .course-card:first-child {
+        margin-top: 0;
+    }
+
+    .top-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 0 20px 0;
+        margin-bottom: 15px;
+    }
+
+    .header-logo {
+        height: clamp(48px, 12vw, 110px);
+        width: auto;
+        object-fit: contain;
+    }
+
+    .header-section {
+        text-align: center;
+        margin-bottom: 20px;
+        background: white;
+        padding: 15px;
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+
+    .header-section h1 {
+        margin-bottom: 15px;
+        color: #560d4f;
+        font-size: 2.5rem;
+    }
+
+    .instruction-text {
+        font-size: 1.1rem;
+        color: #666;
+        max-width: 600px;
+        margin: 0 auto;
+        line-height: 1.5;
+    }
+
+    .selection-counter {
+        text-align: center;
+        background: linear-gradient(135deg, #f8f9fa, #e9ecef);
+        padding: 15px;
+        border-radius: 12px;
+        margin-bottom: 20px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        border: 1px solid #dee2e6;
+    }
+
+    .counter-main {
+        font-weight: bold;
+        color: #560d4f;
+        font-size: 1.2rem;
+        margin-bottom: 8px;
+    }
+
+    .debug-info {
+        font-size: 0.9rem;
+        color: #6c757d;
+        font-style: italic;
+    }
+
+    .error-hidden {
+        display: none;
+    }
+
+    .popup-hidden {
+        display: none;
+    }
+
+    .course-details-hidden {
+        display: none;
+    }
+
+    .no-courses-message {
+        text-align: center;
+        padding: 30px;
+        background: linear-gradient(135deg, #f8f9fa, #e9ecef);
+        border-radius: 12px;
+        border: 2px dashed #dee2e6;
+    }
+
+    .no-courses-message p {
+        margin-bottom: 10px;
+        color: #6c757d;
+    }
+
+    .no-courses-message strong {
+        color: #560d4f;
+    }
+
+    .courses-container {
+        margin-bottom: 20px;
+        padding-top: 0;
+    }
+
+    .course-card {
+        background: white;
+        border: 1px solid #ddd;
+        border-radius: 8px;
+        margin-bottom: 15px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        transition: all 0.3s ease;
+        overflow: hidden;
+        position: relative;
+        z-index: 1;
+    }
+
+    .course-card:hover {
+        box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+    }
+
+    .course-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 15px 20px;
+        cursor: pointer;
+        background: #f8f9fa;
+        transition: background-color 0.3s ease;
+        border-bottom: 1px solid #eee;
+    }
+
+    .course-header:hover {
+        background: #e9ecef;
+    }
+
+    .course-title-section {
+        display: flex;
+        align-items: center;
+        flex: 1;
+    }
+
+    .course-title {
+        margin: 0;
+        color: #560d4f;
+        font-size: 18px;
+        font-weight: bold;
+        text-align: left;
+    }
+
+    .expand-icon {
+        margin-left: 15px;
+        color: #560d4f;
+        font-size: 14px;
+        transition: transform 0.3s ease;
+    }
+
+    .wish-dropdown-section {
+        margin-left: 20px;
+    }
+
+    .course-details {
+        padding: 20px;
+        background: white;
+        transition: all 0.3s ease;
+    }
+
+    .detail-row {
+        display: flex;
+        margin-bottom: 12px;
+        align-items: flex-start;
+    }
+
+    .detail-row:last-child {
+        margin-bottom: 0;
+    }
+
+    .detail-label {
+        font-weight: bold;
+        color: #560d4f;
+        min-width: 120px;
+        margin-right: 15px;
+    }
+
+    .detail-value {
+        color: #333;
+        flex: 1;
+    }
+
+    .wish-select {
+        padding: 10px;
+        background-color: #560d4f;
+        color: white;
+        border-radius: 15px;
+        border: 1px solid white;
+        margin-bottom: 5px;
+        width: 130px;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+    .wish-select:focus {
+        outline: none;
+        background-color: #8846a4;
+        box-shadow: 0 0 8px rgba(134, 70, 164, 0.4);
+    }
+
+    .wish-select:hover {
+        background-color: #8846a4;
+        transform: translateY(-1px);
+    }
+
+    .wish-select option {
+        padding: 8px;
+        background: #560d4f;
+        color: white;
+    }
+
+    .error-message {
+        background: #e67272;
+        border: 1px solid #c53d3d;
+        border-radius: 8px;
+        padding: 10px;
+        margin-top: 10px;
+        color: rgb(170, 5, 5);
+        text-align: center;
+    }
+
+    .success-message {
+        background: linear-gradient(135deg, #d4edda, #c3e6cb);
+        border: 1px solid #28a745;
+        border-radius: 8px;
+        padding: 15px;
+        margin-top: 15px;
+        color: #155724;
+        text-align: center;
+        box-shadow: 0 2px 8px rgba(40, 167, 69, 0.2);
+        transition: all 0.3s ease;
+    }
+
+    .success-hidden {
+        display: none;
+    }
+
+    .success-icon {
+        font-size: 18px;
+        font-weight: bold;
+        margin-right: 8px;
+        color: #28a745;
+    }
+
+    .success-text {
+        font-weight: 500;
+        font-size: 16px;
+    }
+
+    /* Logout confirmation modal */
+    .modal-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        background: rgba(40, 5, 36, 0.65);
+        -webkit-backdrop-filter: blur(3px);
+        backdrop-filter: blur(3px);
+        padding: 20px;
+        /* center using flex when open */
+        align-items: center;
+        justify-content: center;
+        /* respect mobile safe areas */
+        padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+    }
+
+    .modal-overlay.modal-open {
+        display: flex;
+        animation: modal-fade-in 0.2s ease;
+    }
+
+    @keyframes modal-fade-in {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+
+    .modal-box {
+        background: #fff;
+        color: #2a2a2a;
+        border-radius: 16px;
+        padding: 28px 24px 22px;
+        width: 100%;
+        max-width: 420px;
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+        text-align: center;
+        animation: modal-pop-in 0.25s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+        max-height: calc(100vh - 40px);
+        overflow-y: auto;
+        box-sizing: border-box;
+    }
+
+    @keyframes modal-pop-in {
+        from { transform: scale(0.9) translateY(10px); opacity: 0; }
+        to { transform: scale(1) translateY(0); opacity: 1; }
+    }
+
+    .modal-title {
+        margin: 0 0 10px;
+        font-size: 20px;
+        color: #560d4f;
+    }
+
+    .modal-text {
+        margin: 0 0 22px;
+        font-size: 15px;
+        line-height: 1.5;
+        color: #444;
+    }
+
+    .modal-actions {
+        display: flex;
+        gap: 12px;
+        justify-content: center;
+    }
+
+    .modal-btn {
+        flex: 1;
+        padding: 14px 16px;
+        border: none;
+        border-radius: 10px;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 0.2s ease, transform 0.15s ease;
+        /* comfortable touch target on small screens */
+        min-height: 48px;
+    }
+
+    .modal-btn-cancel {
+        background: #ececf1;
+        color: #333;
+    }
+
+    .modal-btn-cancel:hover {
+        background: #dcdce4;
+    }
+
+    .modal-btn-confirm {
+        background: #560d4f;
+        color: #fff;
+    }
+
+    .modal-btn-confirm:hover {
+        background: #8846a4;
+    }
+
+    .modal-btn:active {
+        transform: scale(0.97);
+    }
+
+    .wishes-container {
+        background: #f8f9fa;
+        padding: 20px;
+        border-radius: 8px;
+        margin-top: 20px;
+    }
+
+    .wishes-container h3 {
+        margin-top: 0;
+        color: #560d4f;
+    }
+
+    .wishes-container ol {
+        text-align: left;
+        margin: 10px 0;
+        color: black;
+        list-style: none;
+        padding: 0;
+    }
+
+    .wish-slot {
+        margin: 8px 0;
+        padding: 10px;
+        border-radius: 6px;
+        transition: all 0.3s ease;
+        border: 2px solid transparent;
+    }
+
+    .wish-slot.empty {
+        background-color: #f8f9fa;
+        border-color: #dee2e6;
+    }
+
+    .wish-slot.filled {
+        background-color: #f3eaf7;
+        border-color: #560d4f;
+        box-shadow: 0 2px 4px rgba(86, 13, 79, 0.15);
+    }
+
+    .empty-text {
+        color: #6c757d;
+        font-style: italic;
+    }
+
+    #submitBtn:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+    }
+
+    #submitBtn.submit-ready {
+        animation: pulse-btn 1.2s ease-in-out infinite;
+        background-color: #560d4f;
+        border-color: #3a0836;
+    }
+
+    @keyframes pulse-btn {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(86, 13, 79, 0.5); }
+        50% { box-shadow: 0 0 0 8px rgba(86, 13, 79, 0); }
+    }
+
+    .logout-btn {
+        background-color: #560d4f;
+        color: white;
+        padding: 10px 20px;
+        border: none;
+        border-radius: 8px;
+        text-decoration: none;
+        display: inline-block;
+        transition: background-color 0.3s ease, transform 0.2s ease;
+    }
+
+    .logout-btn:hover {
+        background-color: #8846a4;
+        transform: translateY(-2px);
+    }
+
+    @media screen and (orientation: landscape) and (max-height: 500px) {
+        .sms-container {
+            margin-top: 0;
+            padding-top: 0;
+        }
+
+        .header-section {
+            padding: 10px;
+            margin-bottom: 15px;
+        }
+
+        .header-section h1 {
+            font-size: 2rem;
+            margin-bottom: 10px;
+        }
+
+        .selection-counter {
+            padding: 10px;
+            margin-bottom: 15px;
+        }
+
+        .course-card {
+            margin-bottom: 10px;
+        }
+    }
+
+    @media screen and (max-width: 768px) {
+        .sms-container {
+            width: 95%;
+            margin-top: 0;
+        }
+
+        .header-section h1 {
+            font-size: 2rem;
+        }
+
+        .course-header {
+            padding: 12px 15px;
+            gap: 10px;
+        }
+
+        .course-title {
+            font-size: 16px;
+            word-break: break-word;
+        }
+
+        .wish-dropdown-section {
+            margin-left: 0;
+            flex-shrink: 0;
+        }
+
+        .wish-select {
+            width: 130px;
+            padding: 14px 12px;
+            font-size: 16px;
+            min-height: 48px;
+        }
+    }
+
+    @media screen and (max-width: 400px) {
+        .header-section h1 {
+            font-size: 1.7rem;
+        }
+
+        .modal-box {
+            padding: 22px 18px 18px;
+            border-radius: 14px;
+        }
+
+        .modal-title {
+            font-size: 18px;
+        }
+
+        .modal-text {
+            font-size: 14px;
+        }
+
+        /* Stack buttons on very narrow screens; primary action on top */
+        .modal-actions {
+            flex-direction: column-reverse;
+            gap: 10px;
+        }
+    }
+
+    @media screen and (orientation: landscape) and (max-height: 500px) {
+        .modal-box {
+            padding: 16px 18px;
+        }
+
+        .modal-title {
+            font-size: 17px;
+            margin-bottom: 6px;
+        }
+
+        .modal-text {
+            margin-bottom: 14px;
+        }
+    }
+
+    @media screen and (orientation: landscape) and (max-height: 400px) {
+        .sms-container {
+            margin-top: 0;
+            padding-top: 0;
+        }
+
+        .header-section {
+            padding: 8px;
+            margin-bottom: 10px;
+        }
+
+        .header-section h1 {
+            font-size: 1.8rem;
+            margin-bottom: 8px;
+        }
+
+        .selection-counter {
+            padding: 8px;
+            margin-bottom: 10px;
+        }
+    }
+</style>
+
+
+</body>
+</html>
