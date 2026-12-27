@@ -64,7 +64,7 @@ PR 2 can be prepared while PR 1 is in review: start its branch from `pt-module` 
 **Interfaces:**
 - Produces: endpoints `admin_views.tdw_Panel`, `admin_views.sms_Panel`, `pt_admin_views.pt_Panel`; `login.html` receives `status` (dict with the keys `TdW`, `SmS`, `PT`)
 
-- [ ] **Step 1:** Start the merge.
+- [x] **Step 1:** Start the merge.
 
 ```bash
 git fetch origin
@@ -72,7 +72,7 @@ git switch -c unify-modules origin/main
 git merge --no-ff origin/sms-module
 ```
 
-- [ ] **Step 2:** Resolve the conflicts as follows.
+- [x] **Step 2:** Resolve the conflicts as follows.
 
 | File | Decision |
 |---|---|
@@ -90,14 +90,14 @@ git merge --no-ff origin/sms-module
 | `docs/installation.md` | SmS (no quotes or spaces in `.env`) |
 | `README.md` | PT, it lists all three modules |
 
-- [ ] **Step 3:** Fix what git merges **without** reporting a conflict.
+- [x] **Step 3:** Fix what git merges **without** reporting a conflict.
   - `__init__.py`: SmS changed the prefix of `admin_views` from `/admin` to `/`, and git takes that silently. With PT's routes, every TdW admin page would move to `/tdw/...`. SmS's full `/admin/tdw/...` routes and the prefix `/` belong together.
   - `pt_panel.html`: change `admin_views.tdwPanel` to `admin_views.tdw_Panel`, otherwise the PT panel crashes.
   - All three panels: link to the other two. In `sms_panel.html` the PT link is only commented out.
   - `__init__.py`: PT's public fallback `SECRET_KEY` wins silently. Anyone could use it to forge an admin login if the variable is missing on the server. Replace it with `raise RuntimeError("SECRET_KEY is not set")`.
   - Delete `static/tdw/tdw_admin_panel.css` if nothing uses it any more.
 
-- [ ] **Step 4:** Add tests. In `tests/test_login_page.py`, extend `for name in ("TdW", "PT")` with `"SmS"`. Create `tests/test_admin_panels.py`:
+- [x] **Step 4:** Add tests. In `tests/test_login_page.py`, extend `for name in ("TdW", "PT")` with `"SmS"`. Create `tests/test_admin_panels.py`:
 
 ```python
 PANELS = ("/admin/tdw/panel", "/admin/sms/panel", "/admin/pt/panel")
@@ -133,9 +133,17 @@ def test_app_refuses_to_start_without_a_secret_key(self):
         self.assertRaises(RuntimeError, create_app)
 ```
 
-- [ ] **Step 5:** Run `git grep -nE '^(<<<<<<<|>>>>>>>)'`. Expected: no output.
-- [ ] **Step 6:** Run the tests. Expected: `OK` with **no skipped tests**. The skips exist only because each branch lacks a module, so zero skips proves that all three are there.
-- [ ] **Step 7:** Start the app and click through: log in to each module, save a choice, open each admin panel, switch each module on and off. Check the SmS choice page on a phone width too.
+- [x] **Step 5:** Run `git grep -nE '^(<<<<<<<|>>>>>>>)'`. Expected: no output.
+- [x] **Step 6:** Run the tests. Expected: `OK` with **no skipped tests**. The skips exist only because each branch lacks a module, so zero skips proves that all three are there.
+- [x] **Step 7:** Start the app and click through: log in to each module, save a choice, open each admin panel, switch each module on and off. Check the SmS choice page on a phone width too.
+**Changed while merging**, so that every module behaves as on its own branch:
+
+- `login.css` was shared by the login page and the SmS choice page. SmS now has its own copy, `static/sms/sms_selection.css`, and its panel keeps its solid header.
+- SmS keeps its own message for a wrong login code. Choosing a closed module shows "Bitte wählen Sie ein aktives Modul" again.
+- After the admin login you land on the SmS panel if SmS is open and PT is not, otherwise on the PT panel.
+- An admin whose session ends while sending a form lands on a panel, not on an address that only accepts forms.
+- The tests are in `tests/test_all_modules.py` instead of `tests/test_admin_panels.py`.
+
 - [ ] **Step 8:** Commit the merge, push `unify-modules`, and open the PR → `main`.
 
 **For the reviewer:** most of the PR is existing SmS code. The decisions are in the merge commit; `git show --remerge-diff <merge commit>` shows only what was resolved by hand.

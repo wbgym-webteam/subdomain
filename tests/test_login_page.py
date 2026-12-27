@@ -30,7 +30,7 @@ class LoginPageTests(unittest.TestCase):
             self.assertNotIn("logincode", page.text)
 
     def test_form_is_shown_as_soon_as_one_module_is_open(self):
-        for name in ("TdW", "PT"):
+        for name in ("TdW", "SmS", "PT"):
             with self.subTest(name):
                 self.set_active(name)
                 page = self.client.get("/login").text

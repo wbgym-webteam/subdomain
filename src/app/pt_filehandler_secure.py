@@ -53,7 +53,7 @@ def generate_login_code():
 
 def create_student_secure(student_id, grade, grade_selector, gender):
     """
-    Creates a student with NO Name and a Dummy Email.
+    Creates a student with NO Name and NO Email.
     """
     # Check if student already exists
     existing_student = db.session.execute(
@@ -64,9 +64,6 @@ def create_student_secure(student_id, grade, grade_selector, gender):
         print(f"Student ID {student_id} already exists. Skipping.")
         return
 
-    # Generate a Dummy Email to satisfy DB 'Unique' constraints
-    dummy_email = f"{student_id}_anon@pt.system"
-    
     # Generate Login Code
     logincode = generate_login_code()
 

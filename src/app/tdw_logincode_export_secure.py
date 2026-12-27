@@ -12,7 +12,7 @@ import io
 from . import db
 
 
-def export_logincodes_secure_ram(names_map):
+def LogincodeExporterSecureRAM(names_map):
     """
     Export login codes using names from RAM only.
     Generates all files in RAM and returns a BytesIO buffer containing the ZIP.
@@ -32,7 +32,8 @@ def export_logincodes_secure_ram(names_map):
 
                 # Get student IDs and login codes from DB
                 students = db.session.execute(
-                    text(f"SELECT id, logincode FROM students WHERE grade = {grade}")
+                    text("SELECT id, logincode FROM students WHERE grade = :grade"),
+                    {"grade": grade},
                 ).fetchall()
 
                 if not students:
@@ -94,7 +95,8 @@ def export_logincodes_secure_ram(names_map):
             # ----------------------------------------------------------------
             # CASE 2: Grades split by selector (7, 8, 9, 10, etc.)
             existing_selectors_query = db.session.execute(
-                text(f"SELECT DISTINCT grade_selector FROM students WHERE grade = {grade} ORDER BY grade_selector ASC")
+                text("SELECT DISTINCT grade_selector FROM students WHERE grade = :grade ORDER BY grade_selector ASC"),
+                {"grade": grade},
             ).fetchall()
 
             active_selectors = [r[0] for r in existing_selectors_query if r[0] is not None]
@@ -104,7 +106,8 @@ def export_logincodes_secure_ram(names_map):
 
                 # Get student IDs and login codes from DB
                 students = db.session.execute(
-                    text(f"SELECT id, logincode FROM students WHERE grade = {grade} AND grade_selector = {grade_selector}")
+                    text("SELECT id, logincode FROM students WHERE grade = :grade AND grade_selector = :selector"),
+                        {"grade": grade, "selector": grade_selector},
                 ).fetchall()
 
                 if not students:

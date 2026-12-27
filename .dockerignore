@@ -1,1 +1,13 @@
 .venv
+.git
+**/.env
+**/__pycache__
+**/*.pyc
+src/instance
+# Data of this computer: may contain names of students
+src/app/data/*/uploads/*
+src/app/data/*/downloads/*
+src/app/data/module_status.json
+build
+docs
+tmpclaude-*

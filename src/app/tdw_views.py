@@ -1,7 +1,6 @@
 # subdomain\src\app\tdw_views.py
 # Module Import
-from flask import Flask, render_template, request, redirect, url_for, Blueprint, session, flash
-import sqlalchemy
+from flask import render_template, request, redirect, Blueprint, session, flash
 from sqlalchemy import text
 from .models import Student, Presentation, Selection, BlockedPresentation
 from .module_status import is_module_active
@@ -86,9 +85,8 @@ def selection():
             # Get the ALREADY chosen presentations
             chosen_presentations = list()
             results = db.session.execute(
-                text(
-                    f"SELECT presentation_id FROM selections WHERE student_id = {student_id}"
-                )
+                text("SELECT presentation_id FROM selections WHERE student_id = :sid"),
+                {"sid": student_id},
             ).all()
 
             if results is None:

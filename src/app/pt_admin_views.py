@@ -4,7 +4,6 @@ from flask import (
     render_template,
     request,
     redirect,
-    url_for,
     session,
     send_from_directory,
     send_file,
@@ -20,17 +19,12 @@ import os
 import zipfile
 import html
 import traceback
-from .pt_filehandler import FileHandlerPT
 
-from .models import PTStudent, PTPresentation, PTSelection
 from . import db
-from .pt_logincode_export import export_logincodes as export_logincodesPT
+from .pt_logincode_export import LogincodeExporter as LogincodeExporterPT
 from .pt_selection_export import SelectionExporter as SelectionExporterPT
 from .pt_selection_engine import run_pt_selection_generator
 from .backup_views import backup_before_change, backup_after_change
-
-# secure used, because we can't store Personal Data, so secure version of the filehandler is used
-from .pt_filehandler import load_names_map
 
 # secure used, because we can't store Personal Data, so secure version of the filehandler is used
 from .pt_filehandler_secure import FileHandlerPTSecure, load_names_map
@@ -62,6 +56,9 @@ def admin_required(f):
                 # Return 401 Unauthorized for AJAX/fetch requests
                 return jsonify({'error': 'Unauthorized', 'redirect': '/admin_login'}), 401
 
+            # A form can't be sent again after the login, so only pages are remembered
+            if request.method != "GET":
+                return redirect("/admin_login")
             # Preserve the original URL for redirect after login (for normal page requests)
             return redirect(f"/admin_login?next={request.url}")
         return f(*args, **kwargs)
@@ -158,7 +155,7 @@ def pt_module_status():
 @admin_required
 def pt_export_logincodes_route():
     if request.method == "POST":
-        export_logincodesPT()
+        LogincodeExporterPT()
         return redirect("/admin/pt/panel")  # Use absolute path
 
 # Version that loads names from uploaded file in RAM ONLY and does not require Names to be saved in DB 
@@ -171,11 +168,8 @@ def pt_export_logincodes_secure():
     file = request.files["file"]
     
     try:
-        import io
-        import zipfile
         from docx import Document
         from docx.shared import Pt
-        from .pt_filehandler import load_names_map
         
         # 1. Load Names into MEMORY
         names_map = load_names_map(file)
@@ -191,8 +185,8 @@ def pt_export_logincodes_secure():
             for grade in special_grades:
                 # Get IDs only
                 students = db.session.execute(text(
-                    f"SELECT id, logincode FROM pt_students WHERE grade = {grade}"
-                )).all()
+                    "SELECT id, logincode FROM pt_students WHERE grade = :grade"
+                ), {"grade": grade}).all()
                 
                 if not students:
                     continue
@@ -246,14 +240,14 @@ def pt_export_logincodes_secure():
             # --- STRATEGY 2: All other grades (Split by Selector) ---
             # Find which grades/selectors exist (excluding the special ones)
             combos = db.session.execute(text(
-                f"SELECT DISTINCT grade, grade_selector FROM pt_students WHERE grade NOT IN (5, 6, 11, 12) ORDER BY grade, grade_selector"
+                "SELECT DISTINCT grade, grade_selector FROM pt_students WHERE grade NOT IN (5, 6, 11, 12) ORDER BY grade, grade_selector"
             )).all()
             
             for grade, selector in combos:
                 # Get IDs
                 students = db.session.execute(text(
-                    f"SELECT id, logincode FROM pt_students WHERE grade = {grade} AND grade_selector = {selector}"
-                )).all()
+                    "SELECT id, logincode FROM pt_students WHERE grade = :grade AND grade_selector = :selector"
+                ), {"grade": grade, "selector": selector}).all()
                 
                 if not students:
                     continue
@@ -313,7 +307,6 @@ def pt_export_logincodes_secure():
 
     except Exception as e:
         print(f"Error in secure logincode export: {e}")
-        import traceback
         traceback.print_exc()
         return redirect("/admin/pt/panel")
 
@@ -340,7 +333,6 @@ def pt_export_wishes():
             return redirect("/admin/pt/panel")
     except Exception as e:
         print(f"Error exporting wishes: {e}")
-        import traceback
         traceback.print_exc()
         return redirect("/admin/pt/panel")  # Use absolute path
 
@@ -354,9 +346,7 @@ def pt_export_wishes_secure():
     file = request.files["file"]
     
     try:
-        import io
         from openpyxl import Workbook
-        from .pt_filehandler import load_names_map
         
         # 1. Load Names into MEMORY
         names_map = load_names_map(file)
@@ -422,7 +412,6 @@ def pt_export_wishes_secure():
 
     except Exception as e:
         print(f"Error in secure wishes export: {e}")
-        import traceback
         traceback.print_exc()
         return redirect("/admin/pt/panel")
 
@@ -451,7 +440,6 @@ def pt_download_wishes():
         )
     except Exception as e:
         print(f"Error downloading wishes: {e}")
-        import traceback
         traceback.print_exc()
         return redirect("/admin/pt/panel")  # Use absolute path
 
@@ -540,8 +528,9 @@ def pt_view_assignments():
 @admin_required
 def pt_export_assignments():
     try:
-        import pandas as pd
-        
+        from openpyxl import Workbook
+        from openpyxl.styles import Font
+
         # Get all assignments with details
         assignments_query = db.session.execute(
             text("""
@@ -556,13 +545,27 @@ def pt_export_assignments():
             """)
         ).all()
         
-        # Convert to DataFrame
-        df = pd.DataFrame(assignments_query, columns=[
+        headers = [
             'First Name', 'Last Name', 'Grade', 'Login Code',
             'Course Title', 'Presenter', 'Teacher', 'Description',
             'Slot', 'Column', 'Room', 'Max Students'
-        ])
-        
+        ]
+
+        # One sheet with everything, then one for each slot
+        sheets = {'All Assignments': assignments_query}
+        for slot in [1, 2, 3]:
+            sheets[f'Slot {slot}'] = [a for a in assignments_query if a.slot == slot]
+
+        wb = Workbook()
+        wb.remove(wb.active)
+        for title, rows in sheets.items():
+            ws = wb.create_sheet(title)
+            ws.append(headers)
+            for cell in ws[1]:
+                cell.font = Font(bold=True)
+            for row in rows:
+                ws.append(list(row))
+
         # Create download directory with absolute path
         current_dir = os.path.dirname(os.path.abspath(__file__))
         download_dir = os.path.join(current_dir, 'data', 'pt', 'downloads')
@@ -570,14 +573,8 @@ def pt_export_assignments():
         
         # Save to Excel
         file_path = os.path.join(download_dir, 'PT_Assignments.xlsx')
-        with pd.ExcelWriter(file_path, engine='openpyxl') as writer:
-            df.to_excel(writer, sheet_name='All Assignments', index=False)
-            
-            # Create separate sheets for each slot
-            for slot in [1, 2, 3]:
-                slot_df = df[df['Slot'] == slot]
-                slot_df.to_excel(writer, sheet_name=f'Slot {slot}', index=False)
-        
+        wb.save(file_path)
+
         return send_from_directory(
             download_dir,
             'PT_Assignments.xlsx',
@@ -587,7 +584,6 @@ def pt_export_assignments():
         
     except Exception as e:
         print(f"Error exporting assignments: {e}")
-        import traceback
         traceback.print_exc()
         return redirect("/admin/pt/panel")
 
@@ -776,7 +772,6 @@ def pt_export_assignments_pdf():
         return redirect("/admin/pt/panel")
     except Exception as e:
         print(f"Error exporting PDF: {e}")
-        import traceback
         traceback.print_exc()
         return redirect("/admin/pt/panel")
 
@@ -823,7 +818,6 @@ def pt_export_assignments_pdf_secure():
             return redirect("/admin/pt/panel")
 
         # 1. Load Names into MEMORY
-        from .pt_filehandler import load_names_map
         names_map = load_names_map(file)
         print(f"Loaded {len(names_map)} names into memory.")
 
@@ -955,7 +949,6 @@ def pt_export_assignments_pdf_secure():
     except Exception as e:
         error_msg = f"PDF Export Error: {str(e)}"
         print(error_msg)
-        import traceback
         traceback.print_exc()
         session['upload_error'] = error_msg
         return redirect("/admin/pt/panel")
@@ -1182,7 +1175,6 @@ def pt_export_room_lists_pdf():
         return redirect("/admin/pt/panel")
     except Exception as e:
         print(f"Error exporting room lists PDF: {e}")
-        import traceback
         traceback.print_exc()
         return redirect("/admin/pt/panel")
     
@@ -1215,7 +1207,6 @@ def pt_export_room_lists_pdf_secure():
             session['upload_error'] = error_msg
             return redirect("/admin/pt/panel")
 
-        from .pt_filehandler import load_names_map
         names_map = load_names_map(file)
         print(f"Loaded {len(names_map)} names into memory for room lists")
 
@@ -1320,7 +1311,6 @@ def pt_export_room_lists_pdf_secure():
     except Exception as e:
         error_msg = f"Room Lists PDF Export Error: {str(e)}"
         print(error_msg)
-        import traceback
         traceback.print_exc()
         session['upload_error'] = error_msg
         return redirect("/admin/pt/panel")

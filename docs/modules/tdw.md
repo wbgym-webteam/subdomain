@@ -25,9 +25,9 @@ _The models for the DB are found in `models.py`. The DB is in app/instance/_
 **List of module files**:
 
 - `tdw_views.py`
-- `tdw_filehandler.py`
-- `tdw_logincode_export.py`
-- `tdw_selection_export.py`
+- `tdw_filehandler_secure.py`
+- `tdw_logincode_export_secure.py`
+- `tdw_selection_export_secure.py`
 
 _The templates are found in `/templates/tdw/`._
 

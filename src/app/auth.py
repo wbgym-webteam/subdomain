@@ -1,11 +1,11 @@
 #subdomain\src\app\auth.py
 from flask import Blueprint, render_template, request, redirect, session, flash, url_for
-from flask_sqlalchemy import SQLAlchemy
 import json
 import os
 import secrets
 
-from .models import Student, PTStudent
+from .models import Student, StudentSMS, PTStudent
+from .module_status import is_module_active
 
 auth = Blueprint("auth", __name__)
 from . import db
@@ -15,7 +15,7 @@ def logincode_exists(c):
     student_id = db.session.execute(
         db.select(Student.id).filter_by(logincode=c)
     ).one_or_none()
-    if student_id == None:
+    if student_id is None:
         return False
     return str(student_id[0])
 
@@ -24,7 +24,16 @@ def pt_logincode_exists(c):
     student_id = db.session.execute(
         db.select(PTStudent.id).filter_by(logincode=c)
     ).one_or_none()
-    if student_id == None:
+    if student_id is None:
+        return False
+    return str(student_id[0])
+
+
+def sms_logincode_exists(c):
+    student_id = db.session.execute(
+        db.select(StudentSMS.Student_id).filter_by(logincode=c)
+    ).one_or_none()
+    if student_id is None:
         return False
     return str(student_id[0])
 
@@ -84,14 +93,19 @@ def login():
             request.form.get("event") == "sms"
             and module_status["modules"]["SmS"] == "active"
         ):
-            pass
+            student_id = sms_logincode_exists(request.form.get("logincode"))
+            if student_id:
+                session["sms_student_id"] = student_id
+                session["logged_in"] = True
+                return redirect("/sms")
+            else:
+                flash("Ungültiger Login-Code für SmS")
+                return redirect(url_for("auth.login"))
         else:
             print(f"No matching event or module inactive")
-            return render_template(
-                "login.html", 
-                status=module_status["modules"], 
-                error="Falscher Login-Code"
-            )
+            if "active" in module_status["modules"].values():
+                flash("Bitte wählen Sie ein aktives Modul")
+            return render_template("login.html", status=module_status["modules"])
     else:
         # --- FIX: Pass status on initial page load (GET request) ---
         return render_template("login.html", status=module_status["modules"])
@@ -122,6 +136,17 @@ def adminLogin():
         if is_valid_admin(username, password):
             session.permanent = True  # Make session permanent
             session["admin_logged_in"] = True
+            next_page = request.args.get('next')
+            if next_page:
+                from urllib.parse import urlparse
+                parsed = urlparse(next_page)
+                path = parsed.path if parsed.scheme else next_page
+                if path.startswith('/admin/'):
+                    return redirect(path)
+            if is_module_active("SmS") and not is_module_active("PT"):
+                return redirect("/admin/sms/panel")
             return redirect("/admin/pt/panel")
+        else:
+            return render_template("admin/admin_login.html", error="Invalid credentials")
 
     return render_template("admin/admin_login.html")

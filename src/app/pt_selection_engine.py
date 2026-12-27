@@ -1,6 +1,6 @@
 #subdomain\src\app\pt_selection_engine.py
 from sqlalchemy import text
-from .models import PTStudent, PTPresentation, PTSelection, PTAssignment
+from .models import PTStudent, PTPresentation
 from . import db
 import random
 import math
@@ -699,20 +699,10 @@ class PTSelectionEngine:
                     if presentation_counts[min_pid] >= self.presentation_capacity[min_pid]:
                         break  # min_course is full, can't balance further
 
-                    # Check column constraints for this student
-                    used_columns = {
-                        self.presentations[p].column
-                        for s, p in assignments[sid].items()
-                        if s != slot and p is not None
-                    }
-
                     # Since both courses are in the same column, if student is in max_course,
                     # they can move to min_course (same column constraint satisfied)
 
                     # Move the student
-                    old_ranking = self.wishes_lookup[sid].get(max_pid, "not wished")
-                    new_ranking = self.wishes_lookup[sid].get(min_pid, "not wished")
-
                     assignments[sid][slot] = min_pid
                     presentation_counts[max_pid] -= 1
                     presentation_counts[min_pid] += 1
@@ -808,7 +798,6 @@ class PTSelectionEngine:
 
                 # Try to move all students from this course
                 all_moved = True
-                students_moved_this_round = 0
 
                 for sid in students_in_course:
                     student_gender = self.student_genders.get(sid, 'u')
@@ -833,7 +822,6 @@ class PTSelectionEngine:
                         presentation_counts[pid] -= 1
                         presentation_counts[alt_p.id] += 1
                         moves_made += 1
-                        students_moved_this_round += 1
                         moved = True
                         made_progress = True
                         yield f"  🚫 Dissolving '{presentation.title}' ({count}): moved student {sid} → '{alt_p.title}'"
@@ -856,7 +844,6 @@ class PTSelectionEngine:
                         presentation_counts[pid] -= 1
                         presentation_counts[alt_p.id] += 1
                         moves_made += 1
-                        students_moved_this_round += 1
                         moved = True
                         made_progress = True
                         yield f"  🚫 Dissolving '{presentation.title}' ({count}): moved student {sid} → '{alt_p.title}' (different column)"
@@ -1222,7 +1209,6 @@ class PTSelectionEngine:
                             current_score -= 5000
 
             best_assignments = {s: c.copy() for s, c in current_assignments.items()}
-            best_counts = current_counts.copy()
             best_score = current_score
             
             yield f"Initial Score: {current_score}"
@@ -1289,7 +1275,6 @@ class PTSelectionEngine:
                         if current_score > best_score:
                             best_score = current_score
                             best_assignments = {s: c.copy() for s, c in current_assignments.items()}
-                            best_counts = current_counts.copy()
 
                 else:
                     # --- REGULAR MOVE ---
@@ -1349,7 +1334,6 @@ class PTSelectionEngine:
                         if current_score > best_score:
                             best_score = current_score
                             best_assignments = {s: c.copy() for s, c in current_assignments.items()}
-                            best_counts = current_counts.copy()
 
                 # Cool down
                 temp *= COOLING_RATE
