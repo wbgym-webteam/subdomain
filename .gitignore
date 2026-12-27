@@ -13,6 +13,7 @@ wbgym.db-journal
 *.xlsx
 *.docx
 *.zip
+*.pdf
 
 instance
 migrations
