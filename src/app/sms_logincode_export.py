@@ -40,7 +40,7 @@ def _load_all_students(names_map):
     return groups
 
 
-def export_logincodes(names_file):
+def LogincodeExporter(names_file):
     names_map = load_names_map(names_file)
     groups = _load_all_students(names_map)
 

@@ -1,9 +1,6 @@
 # Imports
 # this filehandler is specifically for the project week (PT) functionality
 # It saved additionaly the names, surnames and emails of the students, which is currently not done in the current settings but may be changed at a later point
-from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.sql import text
 
@@ -210,7 +207,6 @@ def FileHandlerPT():
             PTPresentation_id = row[0]
             PTPresentation_title = row[1]
             PTPresentation_hosts = row[2]
-            PTPresentation_teacher = row[3]
             PTPresentation_description = row[4]
             PTPresentation_slot = row[5]
             PTPresentation_max_people = row[6]
@@ -222,8 +218,8 @@ def FileHandlerPT():
             # print(f"{PTPresentation_id} {PTPresentation_title} {PTPresentation_hosts} {PTPresentation_description} Column: {PTPresentation_column}")
 
             if (
-                PTPresentation_id == None
-                or PTPresentation_title == None
+                PTPresentation_id is None
+                or PTPresentation_title is None
             ):
                 print(f"Skipping row {row_index} due to missing data")
                 break
@@ -261,7 +257,7 @@ def FileHandlerNames():
         current_dir = os.path.dirname(os.path.abspath(__file__))
         file_path = os.path.join(current_dir, "data", "pt", "uploads", "names_workbook.xlsx")
         # Use keep_vba=False and data_only=True for .xlsm files (macro-enabled)
-        workbook = load_workbook(file_path, keep_vba=False, data_only=True)
+        load_workbook(file_path, keep_vba=False, data_only=True)
         print("Names file uploaded successfully...")
         # You can add validation or processing here if needed
         return True

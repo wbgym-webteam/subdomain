@@ -175,7 +175,6 @@ def _simulated_annealing(assignment, course_load, locked, students, courses_dict
     temp = START_TEMP
     student_ids = [s["student_id"] for s in students]
     student_grade = {s["student_id"]: s["grade"] for s in students}
-    course_ids = list(courses_dict.keys())
 
     for _ in range(TOTAL_ITERS):
         if random.random() < 0.70:

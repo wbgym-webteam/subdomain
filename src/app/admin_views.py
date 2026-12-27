@@ -3,32 +3,28 @@ from flask import (
     render_template,
     request,
     redirect,
-    url_for,
     session,
-    send_from_directory,
     send_file,
     flash
 )
 
-from sqlalchemy import text
-
 import io
 import json
 import os
+import traceback
 
 from .tdw_filehandler_secure import FileHandlerTDWSecure, load_names_map
-from .tdw_logincode_export_secure import export_logincodes_secure_ram
+from .tdw_logincode_export_secure import LogincodeExporterSecureRAM
 from .tdw_selection_export_secure import SelectionExporterSecureRAM
 
 from .sms_filehandler import FileHandler as FileHandlerSMS
-from .sms_logincode_export import export_logincodes as export_logincodesSMS
+from .sms_logincode_export import LogincodeExporter as LogincodeExporterSMS
 from .sms_selection_export import SelectionExporter as SelectionExporterSMS
 from .sms_selection_engine import run_engine as run_sms_engine
 from .sms_assignment_export import AssignmentExporter as AssignmentExporterSMS
 from .backup import BackupError
 from .backup_views import backup_before_change, backup_after_change, show_backup_message
 from . import db
-from .models import StudentSMS, Student_course, Course, SMSAssignment
 
 admin_views = Blueprint("admin_views", __name__, static_folder="static")
 
@@ -130,7 +126,7 @@ def tdw_export_logincodes_route():
             names_map = load_names_map(file)
 
             # Export using names from RAM (returns BytesIO buffer)
-            zip_buffer = export_logincodes_secure_ram(names_map)
+            zip_buffer = LogincodeExporterSecureRAM(names_map)
 
             # Send file directly to user without saving to disk
             return send_file(
@@ -141,7 +137,6 @@ def tdw_export_logincodes_route():
             )
         except Exception as e:
             print(f"Error exporting login codes: {e}")
-            import traceback
             traceback.print_exc()
             return redirect("/admin/tdw/panel")
 
@@ -176,7 +171,6 @@ def tdw_export_selections():
             )
         except Exception as e:
             print(f"Error exporting selections: {e}")
-            import traceback
             traceback.print_exc()
             return redirect("/admin/tdw/panel")
     else:
@@ -194,13 +188,6 @@ def admin_logout():
 
 # ------------------------------------------------------------------
 # Routing for SMS admin views
-
-# Reinstate when needed
-# @admin_required
-# @admin_views.route("/admin_dashboard")
-# def adminDashboard():
-#     return render_template("admin/admin_dashboard.html")
-
 
 @admin_views.route("/admin/sms/panel", methods=["GET", "POST"])  # Added /admin prefix
 @admin_required
@@ -268,7 +255,7 @@ def sms_export_logincodes_route():
     if "names_file" not in request.files or request.files["names_file"].filename == "":
         return redirect("/admin/sms/panel")
     names_file = request.files["names_file"]
-    zip_buffer = export_logincodesSMS(names_file)
+    zip_buffer = LogincodeExporterSMS(names_file)
     return send_file(
         zip_buffer,
         as_attachment=True,

@@ -1,12 +1,10 @@
-from flask import Flask, render_template, request, redirect, url_for, Blueprint, session, flash
-import sqlalchemy
+from flask import render_template, request, redirect, Blueprint, session, flash
 from sqlalchemy import text
-from .models import PTStudent, PTPresentation, PTSelection, PTAssignment
+from .models import PTStudent, PTPresentation, PTSelection
 from .module_status import is_module_active
 
 # Importing DB for sqlalchemy
 from . import db
-import json
 # Blueprint
 pt = Blueprint("pt", __name__)
 
@@ -110,37 +108,6 @@ def selection():
                 return redirect("/login")
             student_id = str(student_id)
 
-            
-            with open("app/data/module_status.json", "r") as f:
-                module_status = json.load(f)
-                ms = module_status["modules"]["PT"]
-
-
-            if ms == "inactive":
-                assignments_query = db.session.execute(
-                    text("""
-                        SELECT p.title, p.presenter, p.slot, p.column, p.room, p.description
-                        FROM pt_assignments a
-                        JOIN pt_presentations p ON a.presentation_id = p.id
-                        WHERE a.student_id = :student_id
-                        ORDER BY p.slot
-                    """),
-                    {"student_id": student_id}
-                ).all()
-
-                db_current_student = db.session.execute(
-                        db.select(
-                            PTStudent.first_name, PTStudent.last_name, PTStudent.grade
-                        ).filter_by(id=student_id)
-                    ).one_or_none()
-                
-                full_name = "Student"
-                if db_current_student:
-                    current_student = dict(db_current_student._mapping)
-                    full_name = (
-                        f'{current_student["first_name"]} {current_student["last_name"]}'
-                    )
-            
             db_current_student = db.session.execute(
                 db.select(
                     PTStudent.first_name, PTStudent.last_name, PTStudent.grade, PTStudent.gender
@@ -151,8 +118,6 @@ def selection():
             full_name = (
                 f'{current_student["first_name"]} {current_student["last_name"]}'
             )
-            grade = current_student["grade"]
-
             student_gender = current_student["gender"]
 
             # Get the presentations organized by columns

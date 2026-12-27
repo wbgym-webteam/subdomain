@@ -1,7 +1,4 @@
 from flask import Blueprint, render_template, request, redirect, url_for, session, flash
-import sqlalchemy
-from sqlalchemy import text
-from sqlalchemy.exc import OperationalError
 
 # TODO: Import the models from the models.py file
 from .models import StudentSMS, Course, Student_course

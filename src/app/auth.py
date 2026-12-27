@@ -1,6 +1,5 @@
 #subdomain\src\app\auth.py
 from flask import Blueprint, render_template, request, redirect, session, flash, url_for
-from flask_sqlalchemy import SQLAlchemy
 import json
 import os
 import secrets
@@ -16,7 +15,7 @@ def logincode_exists(c):
     student_id = db.session.execute(
         db.select(Student.id).filter_by(logincode=c)
     ).one_or_none()
-    if student_id == None:
+    if student_id is None:
         return False
     return str(student_id[0])
 
@@ -25,7 +24,7 @@ def pt_logincode_exists(c):
     student_id = db.session.execute(
         db.select(PTStudent.id).filter_by(logincode=c)
     ).one_or_none()
-    if student_id == None:
+    if student_id is None:
         return False
     return str(student_id[0])
 
@@ -34,7 +33,7 @@ def sms_logincode_exists(c):
     student_id = db.session.execute(
         db.select(StudentSMS.Student_id).filter_by(logincode=c)
     ).one_or_none()
-    if student_id == None:
+    if student_id is None:
         return False
     return str(student_id[0])
 

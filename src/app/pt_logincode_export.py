@@ -12,8 +12,9 @@ def get_class_with_names(grade, grade_selector):
     # Get student data directly from pt_students table with names
     query = db.session.execute(
         text(
-            f"SELECT first_name, last_name, logincode FROM pt_students WHERE grade = {grade} AND grade_selector = {grade_selector} ORDER BY last_name, first_name"
-        )
+            "SELECT first_name, last_name, logincode FROM pt_students WHERE grade = :grade AND grade_selector = :selector ORDER BY last_name, first_name"
+        ),
+        {"grade": grade, "selector": grade_selector},
     ).fetchall()
     return query
 
@@ -22,8 +23,9 @@ def get_sek2_with_names(grade):
     # Get student data directly from pt_students table with names
     query = db.session.execute(
         text(
-            f"SELECT first_name, last_name, logincode FROM pt_students WHERE grade = {grade} ORDER BY last_name, first_name"
-        )
+            "SELECT first_name, last_name, logincode FROM pt_students WHERE grade = :grade ORDER BY last_name, first_name"
+        ),
+        {"grade": grade},
     ).fetchall()
     return query
 
@@ -44,7 +46,7 @@ def zip_files():
     print("Zipped files successfully.")
 
 
-def export_logincodes():
+def LogincodeExporter():
     print(os.getcwd())
     output_dir = os.getenv("OUTPUT_DIR", "./app/data/pt/downloads")
     os.makedirs(output_dir, exist_ok=True)
@@ -108,7 +110,8 @@ def export_logincodes():
         
         # dynamic query: find out exactly which selectors exist for this grade
         existing_selectors_query = db.session.execute(
-            text(f"SELECT DISTINCT grade_selector FROM pt_students WHERE grade = {grade} ORDER BY grade_selector ASC")
+            text("SELECT DISTINCT grade_selector FROM pt_students WHERE grade = :grade ORDER BY grade_selector ASC"),
+            {"grade": grade},
         ).fetchall()
         
         # Convert to a simple list, filtering out None

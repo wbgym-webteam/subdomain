@@ -2,9 +2,6 @@
 
 import os
 
-from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.sql import text
 
@@ -13,7 +10,7 @@ from openpyxl import load_workbook
 import random as r
 import string as s
 
-from .models import StudentSMS, Student_course, Course  # Removed Hosts
+from .models import StudentSMS, Course  # Removed Hosts
 
 # CONSTANTS
 CHARACTERS = s.ascii_letters + s.digits
@@ -207,14 +204,14 @@ def FileHandler(file_source):
             print(f"{course_id} {course_title} {course_hosts} {course_discription} slots={int(course_slot_1)}/{int(course_slot_2)}")
 
             if (
-                course_id == None
-                or course_title == None
-                or course_discription == None
-                or course_teacher == None
-                or course_min_grade == None
-                or course_max_grade == None
-                or course_max_people == None
-                or course_hosts == None
+                course_id is None
+                or course_title is None
+                or course_discription is None
+                or course_teacher is None
+                or course_min_grade is None
+                or course_max_grade is None
+                or course_max_people is None
+                or course_hosts is None
             ):
                 print(f"Skipping row {row_index} due to missing data")
                 break

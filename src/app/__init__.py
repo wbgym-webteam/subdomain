@@ -1,5 +1,4 @@
 from flask import Flask
-from flask import render_template, redirect
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
 from dotenv import load_dotenv
@@ -36,7 +35,7 @@ def create_app():
     }
 
     db.init_app(app)
-    migrate = Migrate(app, db)
+    Migrate(app, db)
 
     with app.app_context():
         from .models import Student, Presentation, Selection, BlockedPresentation, PTStudent, PTPresentation, PTSelection, PTAssignment

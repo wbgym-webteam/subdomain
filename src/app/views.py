@@ -1,12 +1,4 @@
-from flask import (
-    Blueprint,
-    render_template,
-    request,
-    redirect,
-    url_for,
-    session,
-    send_from_directory,
-)
+from flask import Blueprint, redirect
 
 views = Blueprint("views", __name__, static_folder="static")
 
