@@ -216,13 +216,17 @@ def sms_upload_file():
     try:
         # The import wipes all SmS data, so back it up first
         backup_before_change()
-        FileHandlerSMS(buffer)
+        skipped = FileHandlerSMS(buffer)
         backup_after_change()
-        print("Data file uploaded and processed successfully")
         flash("Daten erfolgreich hochgeladen und verarbeitet.", "success")
+        if skipped:
+            # Shortened, because the message has to fit into the session cookie
+            more = f" und {len(skipped) - 10} weitere" if len(skipped) > 10 else ""
+            flash(f"Nicht importiert: {', '.join(skipped[:10])}{more}. Dort fehlt ein Wert, "
+                  "eine Zahl ist ungültig oder die ID gibt es schon.", "error")
     except Exception as e:
         print(f"FileHandlerSMS failed: {e}")
-        flash(f"Upload fehlgeschlagen: {e}", "error")
+        flash(f"Upload fehlgeschlagen, es wurde nichts geändert: {e}", "error")
     finally:
         buffer.close()
 

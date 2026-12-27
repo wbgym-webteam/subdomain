@@ -28,7 +28,7 @@ Names are never saved in the database. For every export you upload an Excel file
 
 ### Excel file for the import
 
-Both sheets need a header row. The import of a sheet stops at the first row where a required value is missing, so don't leave gaps.
+Both sheets need a header row. If a sheet is missing or has no usable rows, nothing is changed. A row is left out if a required value is missing, if an ID, grade or number of participants is not a whole number, or if its ID was there before. The panel lists the rows that were left out. Empty rows are ignored.
 
 **Sheet 1, students:**
 
