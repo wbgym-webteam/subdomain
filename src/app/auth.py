@@ -3,6 +3,7 @@ from flask import Blueprint, render_template, request, redirect, session, flash,
 from flask_sqlalchemy import SQLAlchemy
 import json
 import os
+import secrets
 
 from .models import Student, PTStudent
 
@@ -96,19 +97,29 @@ def login():
         return render_template("login.html", status=module_status["modules"])
 
 
+def is_valid_admin(username, password):
+    # The lists are matched by position: first username with first password, etc.
+    # Blank entries never count, so unset variables can't let anyone in.
+    if not username or not password:
+        return False
+
+    admin_usernames = os.getenv("ADMIN_USERNAMES", "").split(",")
+    admin_passwords = os.getenv("ADMIN_PASSWORDS", "").split(",")
+
+    return any(
+        username == u.strip()
+        and secrets.compare_digest(password.encode("utf-8"), p.strip().encode("utf-8"))
+        for u, p in zip(admin_usernames, admin_passwords)
+    )
+
+
 @auth.route("/admin_login", methods=["GET", "POST"])
 def adminLogin():
     if request.method == "POST":
         username = request.form.get("username")
         password = request.form.get("password")
-        env_admin_usernames = os.getenv("ADMIN_USERNAMES", "")
-        env_admin_passwords = os.getenv("ADMIN_PASSWORDS", "")
 
-        admin_usernames = [u.strip() for u in env_admin_usernames.split(",")]
-        admin_passwords = [p.strip() for p in env_admin_passwords.split(",")]
-
-        # Check if username/password pair is valid
-        if username in admin_usernames and password in admin_passwords:
+        if is_valid_admin(username, password):
             session.permanent = True  # Make session permanent
             session["admin_logged_in"] = True
             return redirect("/admin/pt/panel")

@@ -9,22 +9,6 @@ main {
     width: 100%;
     position: relative;      
 }
-div.admin-panel {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    background-color: #7b598d;
-    padding: 10px;
-    border-radius: 5px;
-    z-index: 10;
-}
-
-div.admin-panel a {
-    text-decoration: none;
-    color: #fff;
-    font-weight: bold;
-    font-size: 14px;
-}
 
 select {
     padding: 10px;
@@ -103,6 +87,25 @@ select option:disabled {
     transform: translateY(0);
 }
 
+/* Shown instead of the form while no module is active */
+.login-closed h1 {
+    font-size: 24px;
+    line-height: 1.3;
+}
+
+.login-closed p:last-child {
+    margin-bottom: 0;
+}
+
+.closed-logo {
+    display: block;
+    width: 100%;
+    max-width: 300px;
+    aspect-ratio: 5 / 2; /* cuts off the empty space above and below the logo */
+    object-fit: cover;
+    margin: 0 auto 10px;
+}
+
 p.error {
     color: #721c24;
     background-color: #f8d7da;
@@ -149,11 +152,5 @@ p.error {
     .login-container {
         padding: 30px 20px;
         max-width: 90%;
-    }
-    div.admin-panel {
-        top: auto;
-        bottom: -40px; 
-        right: 50%;
-        transform: translateX(50%);
     }
 }

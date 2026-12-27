@@ -2,12 +2,93 @@ from flask import Flask, render_template, request, redirect, url_for, Blueprint,
 import sqlalchemy
 from sqlalchemy import text
 from .models import PTStudent, PTPresentation, PTSelection, PTAssignment
+from .module_status import is_module_active
 
 # Importing DB for sqlalchemy
 from . import db
 import json
 # Blueprint
 pt = Blueprint("pt", __name__)
+
+
+def visible_courses(student_gender):
+    """The courses a student may rank, by column. Presentations with the same title,
+    description and gender are shown as one course."""
+    presentations_by_column = {}
+    db_presentations = db.session.execute(db.select(PTPresentation)).all()
+
+    for presentation in db_presentations:
+        pres = presentation[0]
+
+        pres_gender = pres.gender.strip() if pres.gender else 'u'
+        stud_gender = student_gender.strip() if student_gender else 'u'
+
+        is_visible = False
+
+        if pres_gender == 'u':
+            is_visible = True
+
+        elif pres_gender == stud_gender:
+            is_visible = True
+
+        elif pres_gender == 'f' and stud_gender == 'w':
+            is_visible = True
+
+        if not is_visible:
+            continue
+
+        column = pres.column
+        if column not in presentations_by_column:
+            presentations_by_column[column] = {}
+
+        merge_key = f"{pres.title}|{pres.description}|{pres.gender}"
+
+        if merge_key not in presentations_by_column[column]:
+            presentations_by_column[column][merge_key] = {
+                'id': f"merged_{hash(merge_key)}",
+                'presentation_ids': [],
+                'title': pres.title,
+                'description': pres.description,
+                'teacher': pres.teacher,
+                'hosts': pres.presenter,
+                'rooms': [pres.room],
+                'gender': pres.gender
+            }
+        else:
+            if pres.room not in presentations_by_column[column][merge_key]['rooms']:
+                presentations_by_column[column][merge_key]['rooms'].append(pres.room)
+        presentations_by_column[column][merge_key]['presentation_ids'].append(pres.id)
+
+    for column in presentations_by_column:
+        presentations_by_column[column] = list(presentations_by_column[column].values())
+    return presentations_by_column
+
+
+def read_rankings(form, courses_by_column):
+    """The rank of every presentation, or None if the form breaks the rules of the page:
+    every visible course has a rank, and each column uses the ranks 1, 2, 3, ... once."""
+    try:
+        rankings = {
+            int(key.removeprefix("ranking_")): int(rank)
+            for key, rank in form.items()
+            if key.startswith("ranking_")
+        }
+    except ValueError:
+        return None
+
+    visible = set()
+    for courses in courses_by_column.values():
+        column_ranks = []
+        for course in courses:
+            visible.update(course["presentation_ids"])
+            ranks = {rankings.get(presentation_id) for presentation_id in course["presentation_ids"]}
+            if len(ranks) != 1 or None in ranks:
+                return None
+            column_ranks.append(ranks.pop())
+        if sorted(column_ranks) != list(range(1, len(courses) + 1)):
+            return None
+    return rankings if set(rankings) == visible else None
+
 
 # ---------------------------------------------------------------
 # PT Routes
@@ -75,53 +156,7 @@ def selection():
             student_gender = current_student["gender"]
 
             # Get the presentations organized by columns
-            presentations_by_column = {}
-            db_presentations = db.session.execute(db.select(PTPresentation)).all()
-
-            for presentation in db_presentations:
-                pres = presentation[0]
-
-                pres_gender = pres.gender.strip() if pres.gender else 'u'
-                stud_gender = student_gender.strip() if student_gender else 'u'
-
-                is_visible = False
-                
-                if pres_gender == 'u':
-                    is_visible = True
-                
-                elif pres_gender == stud_gender:
-                    is_visible = True
-                
-                elif pres_gender == 'f' and stud_gender == 'w':
-                    is_visible = True
-                
-                if not is_visible:
-                    continue
-
-                column = pres.column
-                if column not in presentations_by_column:
-                    presentations_by_column[column] = {}
-                
-                merge_key = f"{pres.title}|{pres.description}|{pres.gender}"
-                
-                if merge_key not in presentations_by_column[column]:
-                    presentations_by_column[column][merge_key] = {
-                        'id': f"merged_{hash(merge_key)}",
-                        'presentation_ids': [],
-                        'title': pres.title,
-                        'description': pres.description,
-                        'teacher': pres.teacher,
-                        'hosts': pres.presenter,
-                        'rooms': [pres.room],
-                        'gender': pres.gender
-                    }
-                else:
-                    if pres.room not in presentations_by_column[column][merge_key]['rooms']:
-                        presentations_by_column[column][merge_key]['rooms'].append(pres.room)                
-                presentations_by_column[column][merge_key]['presentation_ids'].append(pres.id)
-            
-            for column in presentations_by_column:
-                presentations_by_column[column] = list(presentations_by_column[column].values())
+            presentations_by_column = visible_courses(student_gender)
 
             # Get existing selections with rankings
             existing_selections = {}
@@ -155,31 +190,34 @@ def selection():
 @pt.route("/submit_selection", methods=["POST"])
 def submit_selection():
     if request.method == "POST":
-        student_id = str(session["pt_student_id"])
-        
-        # Clear existing selections for this student
+        student = db.session.get(PTStudent, session.get("pt_student_id") or 0)
+        if student is None:
+            return redirect("/login")
+        student_id = student.id
+
+        if not is_module_active("PT"):
+            flash("Die Auswahl ist geschlossen. Ihre Änderungen wurden nicht gespeichert.", "error")
+            return redirect("/pt")
+
+        # The page only sends valid rankings, but anyone can send a manipulated form.
+        # So check the same rules here and change nothing if one is broken.
+        rankings = read_rankings(request.form, visible_courses(student.gender))
+        if rankings is None:
+            flash("Ihre Auswahl war ungültig und wurde nicht gespeichert. Bitte ordnen Sie die Kurse erneut.", "error")
+            return redirect("/pt")
+
+        # Clear existing selections for this student. This is only committed together
+        # with the new ones, so a backup can never catch a student without choices.
         db.session.execute(
-            text(f"DELETE FROM pt_selections WHERE student_id = {student_id}")
+            text("DELETE FROM pt_selections WHERE student_id = :student_id"),
+            {"student_id": student_id},
         )
-        db.session.commit()
-        
-        # Process rankings for each column
-        form_data = request.form.to_dict()
-        
-        for key, ranking in form_data.items():
-            if key.startswith('ranking_'):
-                presentation_id = key.replace('ranking_', '')
-                try:
-                    ranking_value = int(ranking)
-                    if ranking_value > 0:  # Only save if ranked (not 0)
-                        db.session.execute(
-                            text(
-                                f"INSERT INTO pt_selections (student_id, presentation_id, ranking) VALUES ({student_id}, {presentation_id}, {ranking_value})"
-                            )
-                        )
-                except ValueError:
-                    continue  # Skip invalid rankings
-        
+
+        for presentation_id, ranking in rankings.items():
+            db.session.add(
+                PTSelection(student_id=student_id, presentation_id=presentation_id, ranking=ranking)
+            )
+
         db.session.commit()
         flash("Ihre Auswahl wurde erfolgreich gespeichert!", "success")
 

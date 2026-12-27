@@ -19,6 +19,8 @@ from flask import send_file
 from .tdw_filehandler_secure import FileHandlerTDWSecure, load_names_map
 from .tdw_logincode_export_secure import export_logincodes_secure_ram
 from .tdw_selection_export_secure import SelectionExporterSecureRAM
+from .backup import BackupError
+from .backup_views import backup_before_change, backup_after_change, show_backup_message
 from . import db
 
 admin_views = Blueprint("admin_views", __name__, static_folder="static")
@@ -35,7 +37,7 @@ def admin_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         if not session.get("admin_logged_in"):
-            return redirect(url_for("auth.admin_login"))  # Leite zur Login-Seite weiter
+            return redirect(url_for("auth.adminLogin"))  # Leite zur Login-Seite weiter
         return f(*args, **kwargs)
 
     return decorated_function
@@ -45,14 +47,14 @@ def admin_required(f):
 # Routing
 
 # Reinstate when needed
-# @admin_required
 # @admin_views.route("/admin_dashboard")
+# @admin_required
 # def adminDashboard():
 #     return render_template("admin/admin_dashboard.html")
 
 
-@admin_required
 @admin_views.route("/tdw/panel", methods=["GET", "POST"])
+@admin_required
 def tdwPanel():
     with open("app/data/module_status.json", "r") as f:
         module_status = json.load(f)
@@ -60,22 +62,31 @@ def tdwPanel():
     return render_template("admin/tdw_panel.html", status=ms)
 
 
-@admin_required
 @admin_views.route("/tdw/upload_file", methods=["POST"])
+@admin_required
 def upload_file():
     if "file" not in request.files:
-        return redirect(url_for("admin_views.tdw_panel"))
+        return redirect(url_for("admin_views.tdwPanel"))
     file = request.files["file"]
     if file.filename == "":
-        return redirect(url_for("admin_views.tdw_panel"))
+        return redirect(url_for("admin_views.tdwPanel"))
+
+    # The import wipes all TdW data, so back it up first
+    try:
+        backup_before_change()
+    except BackupError as e:
+        show_backup_message(f"Nothing was imported. {e}", ok=False)
+        return redirect("/admin/tdw/panel")
+
     file.save("app/data/tdw/uploads/workbook.xlsx")
 
     FileHandlerTDWSecure()
+    backup_after_change()
     return redirect("/admin/tdw/panel")
 
 
-@admin_required
 @admin_views.route("/tdw/module_status", methods=["POST"])
+@admin_required
 def module_status():
     with open("app/data/module_status.json", "r") as f:
         data = json.load(f)
@@ -90,11 +101,12 @@ def module_status():
     with open("app/data/module_status.json", "w") as f:
         json.dump(data, f, indent=4)
 
+    backup_after_change()
     return redirect("./panel")
 
 
-@admin_required
 @admin_views.route("/tdw/export_logincodes", methods=["POST"])
+@admin_required
 def export_logincodes_route():
     if request.method == "POST":
         # Require file upload to get names
@@ -124,14 +136,14 @@ def export_logincodes_route():
             traceback.print_exc()
             return redirect("./panel")
     
-@admin_required
 @admin_views.route("/tdw/download_logincodes")
+@admin_required
 def download_logincodes():
     download_dir = "./data/tdw/downloads"
     return send_from_directory(download_dir, "TdW_Logincodes.zip", as_attachment=True)
     
-@admin_required
 @admin_views.route("/tdw/export_selections", methods=["POST"])
+@admin_required
 def export_selections():
     if request.method == "POST":
         # Require file upload to get names
@@ -166,14 +178,13 @@ def export_selections():
     else:
         return redirect("./panel")
 
-@admin_required
 @admin_views.route("/tdw/download_selections")
+@admin_required
 def download_selections():
     downloads_dir = "./data/tdw/downloads"
     return send_from_directory(downloads_dir, "TdW_Selections.xlsx", as_attachment=True)
 
 
-@admin_required
 @admin_views.route("/admin_logout")
 def admin_logout():
     session["admin_logged_in"] = False

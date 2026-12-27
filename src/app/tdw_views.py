@@ -1,15 +1,34 @@
 # subdomain\src\app\tdw_views.py
 # Module Import
-from flask import Flask, render_template, request, redirect, url_for, Blueprint, session
+from flask import Flask, render_template, request, redirect, url_for, Blueprint, session, flash
 import sqlalchemy
 from sqlalchemy import text
-from .models import Student, Presentation
+from .models import Student, Presentation, Selection, BlockedPresentation
+from .module_status import is_module_active
 
 # Importing DB for sqlalchemy
 from . import db
 
 # Blueprint
 tdw = Blueprint("tdw", __name__)
+
+# The page has the same limit in templates/tdw/tdw_selection.html
+MAX_CHOICES = 7
+
+
+def visible_presentations(student_id, grade):
+    """The presentations a student may choose: for their grade and not blocked for them."""
+    blocked = set(
+        db.session.scalars(
+            db.select(BlockedPresentation.presentation_id).filter_by(student_id=student_id)
+        )
+    )
+    return [
+        presentation
+        for presentation in db.session.scalars(db.select(Presentation))
+        if str(grade) in presentation.grades and presentation.id not in blocked
+    ]
+
 
 # ---------------------------------------------------------------
 # TDW Routes
@@ -55,24 +74,14 @@ def selection():
             presentations_dict = dict()
             presentations_list = list()
 
-            db_presentations = db.session.execute(db.select(Presentation)).all()
-            blocked_presentations = db.session.execute(
-                text(
-                    f"SELECT presentation_id FROM blocked_presentations WHERE student_id = {student_id}"
-                )
-            ).all()
-
-            for presentation in db_presentations:
-                if str(grade) in presentation[0].grades and presentation[0].id not in [x[0] for x in blocked_presentations]:
-                    presentations_list.append(str(presentation[0].title))
-                    presentations_list.append(str(presentation[0].presenter))
-                    presentations_list.append(str(presentation[0].abstract))
-                    # Ik it is kinda goofy but it works, so you need to customize the string yk
-                    presentation_id = str(presentation[0]).split()[1][0:-1]
-                    # Here it enters the presentation (list) into the dictionary
-                    presentations_dict[presentation_id] = presentations_list
-                    # Now it clears up the list for the next presentation
-                    presentations_list = list()
+            for presentation in visible_presentations(student_id, grade):
+                presentations_list.append(str(presentation.title))
+                presentations_list.append(str(presentation.presenter))
+                presentations_list.append(str(presentation.abstract))
+                # Here it enters the presentation (list) into the dictionary
+                presentations_dict[str(presentation.id)] = presentations_list
+                # Now it clears up the list for the next presentation
+                presentations_list = list()
 
             # Get the ALREADY chosen presentations
             chosen_presentations = list()
@@ -108,51 +117,44 @@ def selection():
 def submit_selection():
     if request.method == "POST":
         # Check if the user is logged in and has a valid session
-        student_id = session.get("tdw_student_id")
-        if student_id is None:
+        student = db.session.get(Student, session.get("tdw_student_id") or 0)
+        if student is None:
             return redirect("/login")
-        student_id = str(student_id)
-        # it gets the chosen presentations from the form in the html template.
-        chosen_presentations = request.form.getlist("options")
+        student_id = student.id
 
-        # Insert new Presentation Selections
-        for presentation_id in chosen_presentations:
-            query_result = db.session.execute(
-                text(
-                    f"SELECT * FROM selections WHERE student_id = {student_id} AND presentation_id = {presentation_id}"
-                )
-            ).one_or_none()
-            if query_result is None:
-                db.session.execute(
-                    text(
-                        f"INSERT INTO selections (student_id, presentation_id) VALUES ({student_id}, {presentation_id})"
-                    )
-                )
-                db.session.commit()
-            else:
-                pass
+        if not is_module_active("TdW"):
+            flash("Die Auswahl ist geschlossen. Ihre Änderungen wurden nicht gespeichert.", "error")
+            return redirect("/login")
 
-        chosen_presentations_str = (
-            str(chosen_presentations)
-            .replace("[", "(")
-            .replace("]", ")")
-            .replace('"', "")
+        # The page only offers allowed presentations, but anyone can send a manipulated
+        # form. So check the same rules here and change nothing if one is broken.
+        options = set(request.form.getlist("options"))
+        allowed = {str(p.id) for p in visible_presentations(student_id, student.grade)}
+        if not options <= allowed or len(options) > MAX_CHOICES:
+            flash("Ihre Auswahl war ungültig und wurde nicht gespeichert. Bitte melden Sie sich an und wählen Sie erneut.", "error")
+            return redirect("/login")
+        chosen = {int(option) for option in options}
+
+        already_saved = set(
+            db.session.scalars(
+                db.select(Selection.presentation_id).filter_by(student_id=student_id)
+            )
         )
 
-        query_result = db.session.execute(
-            text(
-                f"SELECT presentation_id FROM selections WHERE student_id = {student_id} AND presentation_id NOT IN {chosen_presentations_str}"
-            )
-        ).all()
+        # Insert new Presentation Selections
+        for presentation_id in sorted(chosen - already_saved):
+            db.session.add(Selection(student_id=student_id, presentation_id=presentation_id))
 
-        if query_result is not None:
-            for result in query_result:
-                db.session.execute(
-                    text(
-                        f"DELETE FROM selections WHERE student_id = {student_id} AND presentation_id = {str(result[0])}"
-                    )
-                )
-                db.session.commit()
+        # Remove the ones that are not chosen anymore
+        db.session.execute(
+            db.delete(Selection).where(
+                Selection.student_id == student_id,
+                Selection.presentation_id.not_in(chosen),
+            )
+        )
+
+        # One commit for everything, so a backup can never catch half a selection
+        db.session.commit()
     return redirect("/tdw")
 
 

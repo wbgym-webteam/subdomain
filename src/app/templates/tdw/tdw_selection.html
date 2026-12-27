@@ -10,7 +10,8 @@ Präsentationsauswahl
 
     <div class="login-container sms-container">
 
-        <div class="logout-container">
+        <div class="top-bar">
+            <img src="{{ url_for('static', filename='images/Webteam_Logo.png') }}" alt="Webteam Logo" class="header-logo">
             <form action="{{ url_for('tdw.logout') }}" method="post" id="logout-form">
                 <a href="#" onclick="document.getElementById('logout-form').submit(); return false;" class="logout-btn">Abmelden</a>
             </form>

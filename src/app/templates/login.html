@@ -9,10 +9,7 @@ Login
 
 {% set messages = get_flashed_messages() %}
 
-<div class="admin-panel">
-    <!--<a href="/admin_login">Admin</a>-->
-</div>
-
+{% if "active" in status.values() %}
 <form method="post" class="login-container">
     <h1>Willkommen zurück!</h1>
     
@@ -39,5 +36,17 @@ Login
            
     <input type="submit" value="Login" class="submit">
 </form>
+{% else %}
+<div class="login-container login-closed">
+    <img src="{{ url_for('static', filename='images/Webteam_Logo.png') }}" alt="Webteam Logo" class="closed-logo">
+
+    {% if messages %}
+        <p class="error">{{ messages[0] }}</p>
+    {% endif %}
+
+    <h1>Zurzeit ist keine Anmeldung möglich</h1>
+    <p>Im Moment ist keine Wahl geöffnet. Sobald eine Wahl startet, können Sie sich hier mit Ihrem Login-Code anmelden.</p>
+</div>
+{% endif %}
 
 {% endblock %}

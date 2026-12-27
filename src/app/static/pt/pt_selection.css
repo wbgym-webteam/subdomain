@@ -27,7 +27,9 @@
   position: relative; 
 }
 
-.header-actions { position: absolute; top: 12px; right: 12px; z-index: 2; }
+/* Top Bar (Logo & Logout) */
+.top-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.header-logo { height: clamp(48px, 12vw, 110px); width: auto; object-fit: contain; }
 
 /* Logout Button */
 .logout-btn { -webkit-appearance: none; appearance: none; border: 0; background: transparent; font: 600 0.9rem/1 system-ui, sans-serif; padding: 0; cursor: pointer; border-radius: 10px; transition: all .15s ease; }
@@ -38,7 +40,6 @@
 .logout-btn--ghost .btn-icon { width: 1em; height: 1em; flex: 0 0 auto; display: inline-block; background: currentColor; -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M10 17l-1.41-1.41L12.17 12 8.59 8.41 10 7l5 5-5 5zM4 19h6v2H4c-1.1 0-2-.9-2-2V5c0-1.1.9-2 2-2h6v2H4v14z' fill='black'/></svg>") no-repeat center / contain; mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M10 17l-1.41-1.41L12.17 12 8.59 8.41 10 7l5 5-5 5zM4 19h6v2H4c-1.1 0-2-.9-2-2V5c0-1.1.9-2 2-2h6v2H4v14z' fill='black'/></svg>") no-repeat center / contain; }
 
 @media (max-width: 480px){ 
-  .header-actions{ position: static; text-align: right; margin-bottom: 6px; } 
   .header-section{ padding-right: 16px; } 
 }
 @media (forced-colors: active){ .logout-btn--ghost{ border: 1px solid ButtonText; color: ButtonText; background: Canvas; } }
@@ -144,6 +145,14 @@ html { min-height: 100%; background: linear-gradient(to bottom right, var(--bran
   color: #155724;
   border: 1px solid #b1dfbb;
   box-shadow: 0 2px 8px rgba(21, 87, 36, 0.15);
+}
+
+/* Errors stay visible, they must not be missed */
+.flash-error {
+  background: #f8d7da;
+  color: #721c24;
+  border: 1px solid #f5c6cb;
+  animation: flash-slide-in 0.4s ease-out;
 }
 
 .flash-icon {

@@ -27,6 +27,7 @@ from . import db
 from .pt_logincode_export import export_logincodes as export_logincodesPT
 from .pt_selection_export import SelectionExporter as SelectionExporterPT
 from .pt_selection_engine import run_pt_selection_generator
+from .backup_views import backup_before_change, backup_after_change
 
 # secure used, because we can't store Personal Data, so secure version of the filehandler is used
 from .pt_filehandler import load_names_map
@@ -114,8 +115,10 @@ def pt_upload_file():
             file.save(file_path)
             print(f"File saved to {file_path}")
 
-            # Process the uploaded file
+            # Process the uploaded file (this wipes all PT data, so back it up first)
+            backup_before_change()
             FileHandlerPTSecure()
+            backup_after_change()
             print("Data file uploaded and processed successfully")
             session['upload_success'] = "Data file uploaded and processed successfully"
 
@@ -147,6 +150,7 @@ def pt_module_status():
     with open(module_status_path, "w") as f:
         json.dump(data, f, indent=4)
 
+    backup_after_change()
     return redirect("/admin/pt/panel")
 
 # Version that requires the Names to be Saved in the DB
@@ -466,7 +470,9 @@ def pt_run_selection():
             try:
                 # 2. Run the generator and stream its output
                 engine_generator = run_pt_selection_generator()
+                saved = False
                 for log_line in engine_generator:
+                    saved = saved or "Successfully saved" in log_line
                     # Escape the log line to prevent HTML injection
                     safe_line = html.escape(log_line)
                     
@@ -485,6 +491,10 @@ def pt_run_selection():
                     # Flush buffer
                     yield " " 
                 
+                warning = backup_after_change() if saved else None
+                if warning:
+                    yield f'<p class="error">{html.escape(warning)}</p>'
+
                 yield '<p class="done">Engine run finished.</p>'
 
             except Exception as e:
