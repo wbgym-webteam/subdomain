@@ -2,6 +2,7 @@
 because anyone who is logged in can send a manipulated form."""
 
 import unittest
+from unittest import mock
 
 import support  # noqa: F401  (has to come before the app)
 from sqlalchemy import event
@@ -212,6 +213,20 @@ class SmSSubmitTests(SubmitCase):
         self.assertEqual(self.saved(), self.OLD)
         self.assertEqual(response.location, "/login")
         self.assertIn("nicht gespeichert", self.client.get("/login").text)
+
+    def test_a_failed_save_is_reported_and_changes_nothing(self):
+        with mock.patch.object(db.session, "commit", side_effect=Exception("database is locked")):
+            response = self.submit(self.VALID)
+        with self.client.session_transaction() as session:
+            session["logged_in"] = True
+        self.assertIn("konnte nicht gespeichert werden", self.client.get(response.location).text)
+        self.assertEqual(self.saved(), self.OLD)
+
+    def test_a_failure_before_saving_is_reported_too(self):
+        with mock.patch("app.sms_views.visible_courses", side_effect=Exception("database is locked")):
+            response = self.submit(self.VALID)
+        self.assertIn("konnte nicht gespeichert werden", self.client.get(response.location).text)
+        self.assertEqual(self.saved(), self.OLD)
 
     def test_without_a_valid_student_you_are_sent_to_the_login(self):
         self.assertEqual(self.client.post("/sms/submit_selection", data=self.VALID).location, "/login")

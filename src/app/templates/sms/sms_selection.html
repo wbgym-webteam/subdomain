@@ -24,6 +24,10 @@
             <span class="success-text">Ihre Kurswahl wurde erfolgreich gespeichert!</span>
         </div>
 
+        {% for message in get_flashed_messages() %}
+        <div class="error-message" role="alert">{{ message }}</div>
+        {% endfor %}
+
         <div class="header-section">
             <h1>SMS Kurswahl</h1>
             <p class="instruction-text">Bitte wählen Sie Ihre Kurswünsche aus (1. Wunsch = höchste Priorität, max. 6 Wünsche)</p>
@@ -214,7 +218,10 @@
             // Fill the wish slots with selected courses
             wishes.forEach(wish => {
                 const slot = document.getElementById(`wish-slot-${wish.priority}`);
-                slot.innerHTML = `${wish.priority}. Wunsch: <strong>${wish.courseName}</strong>`;
+                // As text, because a course title may contain characters like < or &
+                const courseName = document.createElement('strong');
+                courseName.textContent = wish.courseName;
+                slot.replaceChildren(`${wish.priority}. Wunsch: `, courseName);
                 slot.className = 'wish-slot filled';
             });
 

@@ -11,6 +11,8 @@ sms = Blueprint("sms", __name__)
 # The page has the same limit in templates/sms/sms_selection.html
 WISHES = 6
 
+NOT_SAVED = "Ihre Auswahl konnte nicht gespeichert werden. Bitte versuchen Sie es erneut."
+
 
 def visible_courses(grade):
     """The courses a student may choose: the ones for their grade."""
@@ -171,12 +173,14 @@ def submit_selection():
         except Exception as e:
             print(f"Error saving selections: {e}")
             db.session.rollback()
-            return redirect(url_for('sms.selection', error='true'))
+            flash(NOT_SAVED, "error")
+            return redirect(url_for('sms.selection'))
 
         return redirect(url_for('sms.selection', success='true'))
 
     except Exception as e:
         print(f"Unexpected error: {e}")
+        flash(NOT_SAVED, "error")
         return redirect("/login")
 
 
