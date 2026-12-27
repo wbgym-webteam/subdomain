@@ -83,6 +83,8 @@ def tdw_upload_file():
         show_backup_message(f"Nothing was imported. {e}", ok=False)
         return redirect("/admin/tdw/panel")
 
+    # The folder is not in the repository, so it is missing on a new install
+    os.makedirs("app/data/tdw/uploads", exist_ok=True)
     file.save("app/data/tdw/uploads/workbook.xlsx")
 
     FileHandlerTDWSecure()

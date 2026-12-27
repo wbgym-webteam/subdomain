@@ -5,6 +5,7 @@ Not every branch has every module, so tests for a missing panel are skipped."""
 
 import io
 import json
+import shutil
 import sqlite3
 import unittest
 from contextlib import closing
@@ -281,6 +282,13 @@ class ImportTests(ViewCase):
                 self.assertEqual(self.rows(f"SELECT count(*) FROM {table}", old), [(1,)])
                 self.assertEqual(self.rows(f"SELECT count(*) FROM {students}", new), [(1,)])
                 self.assertEqual(self.rows(f"SELECT count(*) FROM {table}", new), [(0,)])
+
+    def test_import_works_on_a_new_install_without_upload_folders(self):
+        for module in PANELS:
+            with self.subTest(module):
+                shutil.rmtree(support.WORK / "app" / "data" / module / "uploads", ignore_errors=True)
+                self.assertEqual(self.upload(module).status_code, 302)
+                self.assertEqual(self.rows(f"SELECT count(*) FROM {self.IMPORTS[module][0]}"), [(1,)])
 
     def test_import_is_cancelled_when_the_backup_fails(self):
         for module in PANELS:
